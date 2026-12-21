@@ -131,6 +131,31 @@ dialog{border:1px solid var(--linha);border-radius:14px;padding:18px;width:min(5
 dialog::backdrop{background:rgba(8,14,20,.55)}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#17212b;color:#fff;padding:11px 16px;border-radius:10px;font-weight:600;font-size:14.5px;max-width:calc(100vw - 24px);z-index:20;box-shadow:0 6px 24px rgba(0,0,0,.3)}
 #toast.erro{background:#8f1d16}
+/* dashboard */
+.dash-duas{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
+.tile small{font-size:12px;color:var(--sub)}
+.dash .cartao{align-content:start}
+.dash .tile b{font-size:22px;white-space:nowrap}
+.dash td,.dash th{overflow-wrap:normal}
+.dash td:first-child{white-space:nowrap}
+.barras{display:grid;gap:3px}
+.barra{display:grid;grid-template-columns:minmax(80px,38%) 1fr 2.6em;gap:10px;align-items:center;font-size:13.5px;padding:3px 4px;border-radius:6px;color:var(--txt);text-decoration:none}
+.barra:hover,.barra:focus-visible{background:var(--bg)}
+.barra .rot{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.barra .trilho{height:14px;display:flex}
+.barra .trilho i{display:block;height:100%;background:var(--pri);border-radius:0 4px 4px 0}
+.barra.atraso .trilho i{background:var(--erro)}
+.barra.u-vermelho .trilho i{background:var(--vermelho)} .barra.u-laranja .trilho i{background:var(--laranja)}
+.barra.u-amarelo .trilho i{background:var(--amarelo)} .barra.u-verde .trilho i{background:var(--verde)}
+.barra b{font-variant-numeric:tabular-nums;text-align:right}
+.colunas{display:flex;align-items:flex-end;gap:2px;height:170px;border-bottom:1px solid var(--linha);padding-top:6px}
+.coluna{flex:1;height:100%;display:flex;align-items:flex-end;border-radius:4px 4px 0 0}
+.coluna:hover,.coluna:focus-visible{background:var(--bg)}
+.coluna i{display:block;width:100%;background:var(--pri);border-radius:4px 4px 0 0}
+.eixo{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);gap:8px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.vermelho{color:var(--erro);font-weight:700}
+#dica{position:fixed;z-index:30;pointer-events:none;background:var(--card);color:var(--txt);border:1px solid var(--linha);border-radius:8px;padding:7px 10px;font-size:13px;line-height:1.4;box-shadow:0 4px 16px rgba(0,0,0,.2);max-width:270px;white-space:pre-line}
 [hidden]{display:none!important}
 @media (max-width:560px){ .marca small{display:none} nav a,nav button{padding:9px 8px} main{padding:12px 12px 60px} }
 </style>
@@ -142,6 +167,7 @@ dialog::backdrop{background:rgba(8,14,20,.55)}
     <nav id="nav" aria-label="Seções" hidden>
       <a href="#/novo" data-nav="novo">Abrir chamado</a>
       <a href="#/lista" data-nav="lista" id="nav-lista">Chamados</a>
+      <a href="#/dashboard" data-nav="dashboard" data-so-admin hidden>Dashboard</a>
       <a href="#/config" data-nav="config" data-so-admin hidden>Configurações</a>
       <button type="button" id="sair">Sair</button>
     </nav>
@@ -361,7 +387,7 @@ async function enviarFoto(numero, blob, autor) {
 }
 
 /* ---------- rotas ---------- */
-function pararTimer() { clearInterval(E.timer); E.timer = null; }
+function pararTimer() { clearInterval(E.timer); E.timer = null; if (E.dica) E.dica.hidden = true; }
 function repetir(fn, ms) {
   pararTimer();
   E.timer = setInterval(() => { if (!document.hidden) fn(); }, ms);
@@ -380,6 +406,7 @@ function rota() {
   window.scrollTo(0, 0);
   if (sec === 'lista') telaLista();
   else if (sec === 'c' && /^\d+$/.test(p[1] || '')) telaDetalhe(Number(p[1]));
+  else if (sec === 'dashboard' && ehAdmin()) telaDashboard();
   else if (sec === 'config' && ehAdmin()) telaConfig();
   else if (sec === 'usuarios' && ehAdmin()) telaUsuarios();
   else telaNovo();
@@ -621,6 +648,221 @@ function telaLista() {
     man && !telWa() && h('div', { class: 'aviso alerta' }, 'O WhatsApp do responsável ainda não está configurado. ',
       ehAdmin() ? h('a', { href: '#/config' }, 'Configurar agora') : 'Peça ao administrador para configurar.'),
     todas && tiles, h('div', { class: 'filtros' }, todas && sLoja, sSit, sUrg, sCat, busca), lista, rodape);
+}
+
+/* ---------- dashboard (só administrador) ---------- */
+// Dica que aparece ao passar o mouse (ou tocar / focar) numa barra.
+function comDica(el, texto) {
+  if (!texto) return el;
+  el.setAttribute('aria-label', texto.replace(/\n/g, '. '));
+  const d = () => E.dica || (E.dica = document.body.appendChild(h('div', { id: 'dica', role: 'tooltip', hidden: true })));
+  const mover = (x, y) => {
+    const t = d(), w = t.offsetWidth, a = t.offsetHeight;
+    t.style.left = Math.max(6, Math.min(x + 14, innerWidth - w - 6)) + 'px';
+    t.style.top = (y + 16 + a > innerHeight ? y - a - 10 : y + 16) + 'px';
+  };
+  const mostrar = (x, y) => { const t = d(); t.textContent = texto; t.hidden = false; mover(x, y); };
+  el.addEventListener('mouseenter', e => mostrar(e.clientX, e.clientY));
+  el.addEventListener('mousemove', e => mover(e.clientX, e.clientY));
+  el.addEventListener('mouseleave', () => { d().hidden = true; });
+  el.addEventListener('focus', () => { const r = el.getBoundingClientRect(); mostrar(r.left + r.width / 2, r.top + r.height / 2); });
+  el.addEventListener('blur', () => { d().hidden = true; });
+  return el;
+}
+// Barras horizontais: itens = [{ rotulo, valor, dica, classe, href }]
+function barras(itens) {
+  const max = Math.max(1, ...itens.map(i => i.valor));
+  return h('div', { class: 'barras' }, itens.map(i => comDica(h(i.href ? 'a' : 'div', { class: 'barra ' + (i.classe || ''), href: i.href, tabindex: i.href ? null : 0 },
+    h('span', { class: 'rot', title: i.rotulo }, i.rotulo),
+    h('span', { class: 'trilho' }, h('i', { style: i.valor ? 'width:max(3px,' + (i.valor / max * 100).toFixed(1) + '%)' : 'width:0' })),
+    h('b', null, i.valor)), i.dica || (i.rotulo + ': ' + i.valor))));
+}
+const media = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+const pct = (a, b) => b ? Math.round(a * 100 / b) + '%' : '—';
+const durOu = ms => ms == null ? '—' : dur(ms);
+const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+
+function telaDashboard() {
+  const minha = E.rota;
+  let dados = [], marca = null, minuto = -1;
+  const sPer = h('select', { 'aria-label': 'Período' }, [[7, 'Últimos 7 dias'], [30, 'Últimos 30 dias'], [90, 'Últimos 90 dias'], [365, 'Últimos 12 meses'], [0, 'Desde o início']]
+    .map(([v, t]) => h('option', { value: v }, t)));
+  const sLoja = h('select', { 'aria-label': 'Loja' }, h('option', { value: '' }, 'Todas as lojas'), E.cad.lojas.map(l => h('option', { value: l.codigo }, l.codigo + ' - ' + l.nome)));
+  sPer.value = sessionStorage.getItem('d_per') || '30'; if (sPer.selectedIndex < 0) sPer.value = '30';
+  sLoja.value = sessionStorage.getItem('d_loja') || ''; if (sLoja.selectedIndex < 0) sLoja.value = '';
+  const corpo = h('div', { class: 'dash', style: 'display:grid;gap:14px' }, h('p', { class: 'sub' }, 'Carregando…'));
+  const rodape = h('p', { class: 'sub' });
+
+  const secao = (titulo, nota, ...conteudo) => h('section', { class: 'cartao' }, h('h2', null, titulo), nota && h('p', { class: 'sub' }, nota), conteudo);
+  const tile = (valor, rotulo, cls, nota) => h('div', { class: 'tile ' + (cls || '') }, h('b', null, valor), h('span', null, rotulo), nota && h('small', null, nota));
+  const nomeLoja = cod => { const l = E.cad.lojas.find(x => x.codigo === cod); return l ? l.codigo + ' - ' + l.nome : String(cod); };
+
+  function pintar() {
+    sessionStorage.setItem('d_per', sPer.value); sessionStorage.setItem('d_loja', sLoja.value);
+    const t = Date.now(), dias = Number(sPer.value), ini = dias ? t - dias * 86400000 : -Infinity;
+    const nomePer = sPer.options[sPer.selectedIndex].textContent.toLowerCase();
+    const base = dados.filter(c => !sLoja.value || String(c.loja) === sLoja.value);
+    const ab = base.filter(aberto);
+    const atrasado = c => aberto(c) && Date.parse(c.prazo_em) < t;
+    const atr = ab.filter(atrasado);
+    const per = base.filter(c => Date.parse(c.criado_em) >= ini);
+    const concluidoNoPer = c => c.status === 'concluido' && c.concluido_em && Date.parse(c.concluido_em) >= ini;
+    const conc = base.filter(concluidoNoPer);
+    const noPrazo = c => Date.parse(c.concluido_em) <= Date.parse(c.prazo_em);
+    const tIni = c => Date.parse(c.iniciado_em) - Date.parse(c.prazo_base_em);
+    const tConc = c => Date.parse(c.concluido_em) - Date.parse(c.prazo_base_em);
+    const prim = E.cad.urgencias[0];
+    const antigo = ab.reduce((m, c) => Math.min(m, Date.parse(c.criado_em)), Infinity);
+
+    if (!dados.length) { por(corpo, h('div', { class: 'cartao' }, h('p', { class: 'sub' }, 'Nenhum chamado até agora.'))); rodape.textContent = ''; return; }
+
+    // ---- números da rede
+    const agora = h('div', { class: 'tiles' },
+      tile(ab.length, 'Em aberto agora'),
+      tile(atr.length, 'Atrasados agora', atr.length ? 'atraso' : '', pct(atr.length, ab.length) + ' dos abertos'),
+      prim && tile(ab.filter(c => c.urgencia === prim.id).length, prim.nome + 's em aberto', ab.some(c => c.urgencia === prim.id) ? 'critico' : ''),
+      tile(ab.filter(c => c.status === 'aberto').length, 'Esperando início'),
+      tile(ab.filter(c => c.status === 'aguardando').length, 'Aguardando peça/terceiro'),
+      tile(isFinite(antigo) ? dur(t - antigo) : '—', 'Mais antigo em aberto'));
+    const periodo = h('div', { class: 'tiles' },
+      tile(per.length, 'Abertos'),
+      tile(conc.length, 'Concluídos'),
+      tile(pct(conc.filter(noPrazo).length, conc.length), 'Concluídos no prazo', '', plural(conc.filter(c => !noPrazo(c)).length, 'fora do prazo', 'fora do prazo')),
+      tile(durOu(media(per.filter(c => c.iniciado_em).map(tIni))), 'Tempo médio até começar'),
+      tile(durOu(media(conc.map(tConc))), 'Tempo médio até concluir'),
+      tile(per.filter(c => c.reaberturas > 0).length, 'Reabertos', '', 'o problema voltou'),
+      tile(per.filter(c => c.status === 'cancelado').length, 'Cancelados'));
+
+    // ---- por loja
+    const codigos = [...new Set(E.cad.lojas.filter(l => l.ativa).map(l => l.codigo).concat(base.map(c => c.loja)))]
+      .filter(cod => !sLoja.value || String(cod) === sLoja.value);
+    const lojas = codigos.map(cod => {
+      const p = per.filter(c => c.loja === cod), cc = conc.filter(c => c.loja === cod), a = ab.filter(c => c.loja === cod);
+      return { cod, nome: nomeLoja(cod), per: p.length, abertos: a.length, atrasados: a.filter(atrasado).length, conc: cc.length,
+        noPrazo: cc.filter(noPrazo).length, tConc: media(cc.map(tConc)), reab: p.filter(c => c.reaberturas > 0).length,
+        criticos: p.filter(c => prim && c.urgencia === prim.id).length };
+    });
+    const porAbertura = lojas.slice().sort((a, b) => b.per - a.per || a.cod - b.cod);
+    const grafLojas = barras(porAbertura.map(l => ({ rotulo: l.nome, valor: l.per,
+      dica: l.nome + '\n' + plural(l.per, 'chamado aberto', 'chamados abertos') + ' no período\nEm aberto agora: ' + l.abertos + ' · atrasados: ' + l.atrasados +
+        '\nConcluídos no prazo: ' + pct(l.noPrazo, l.conc) })));
+    const comAtraso = lojas.filter(l => l.atrasados).sort((a, b) => b.atrasados - a.atrasados);
+    const grafAtraso = comAtraso.length ? barras(comAtraso.map(l => ({ rotulo: l.nome, valor: l.atrasados, classe: 'atraso',
+      dica: l.nome + '\n' + plural(l.atrasados, 'chamado atrasado', 'chamados atrasados') + ' de ' + l.abertos + ' em aberto' })))
+      : h('p', { class: 'aviso ok' }, '✓ Nenhum chamado atrasado agora.');
+
+    // ---- evolução no tempo
+    const passo = dias && dias <= 31 ? 'dia' : dias === 90 ? 'semana' : 'mes';
+    const inicioDe = d => { d = new Date(d); d.setHours(0, 0, 0, 0);
+      if (passo === 'semana') d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      if (passo === 'mes') d.setDate(1);
+      return d; };
+    const proximo = d => { d = new Date(d); if (passo === 'dia') d.setDate(d.getDate() + 1); else if (passo === 'semana') d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + 1); return d; };
+    const primeiro = dias ? new Date(t - (dias - 1) * 86400000) : new Date(Math.min(...base.map(c => Date.parse(c.criado_em))));
+    const baldes = [];
+    for (let d = inicioDe(primeiro); d.getTime() <= t; d = proximo(d)) baldes.push({ ini: d.getTime(), fim: proximo(d).getTime(), n: 0, conc: 0 });
+    per.forEach(c => { const x = Date.parse(c.criado_em), b = baldes.find(b => x >= b.ini && x < b.fim); if (b) b.n++; });
+    conc.forEach(c => { const x = Date.parse(c.concluido_em), b = baldes.find(b => x >= b.ini && x < b.fim); if (b) b.conc++; });
+    const rotData = ms => { const d = new Date(ms);
+      return passo === 'mes' ? d.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace('. de ', '/').replace(' de ', '/') : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); };
+    const maxB = Math.max(1, ...baldes.map(b => b.n));
+    const colunas = h('div', { class: 'colunas' }, baldes.map(b => comDica(h('div', { class: 'coluna', tabindex: 0 },
+      h('i', { style: 'height:' + (b.n ? Math.max(2, b.n / maxB * 100).toFixed(1) + '%' : '0') })),
+      (passo === 'dia' ? rotData(b.ini) : passo === 'semana' ? 'Semana de ' + rotData(b.ini) : rotData(b.ini)) + '\n' + plural(b.n, 'chamado aberto', 'chamados abertos') + '\n' + plural(b.conc, 'concluído', 'concluídos'))));
+    const eixo = h('div', { class: 'eixo' }, h('span', null, baldes.length ? rotData(baldes[0].ini) : ''),
+      baldes.length > 2 && h('span', null, rotData(baldes[Math.floor(baldes.length / 2)].ini)), h('span', null, baldes.length > 1 ? rotData(baldes[baldes.length - 1].ini) : ''));
+    const unidade = passo === 'dia' ? 'por dia' : passo === 'semana' ? 'por semana' : 'por mês';
+
+    // ---- categoria, urgência, dia da semana
+    const cats = [...new Set(per.map(c => c.categoria))].map(nome => {
+      const p = per.filter(c => c.categoria === nome), cc = conc.filter(c => c.categoria === nome);
+      return { nome, n: p.length, abertos: ab.filter(c => c.categoria === nome).length, tConc: media(cc.map(tConc)) };
+    }).sort((a, b) => b.n - a.n);
+    const grafCat = cats.length ? barras(cats.map(c => ({ rotulo: c.nome, valor: c.n,
+      dica: c.nome + '\n' + plural(c.n, 'chamado', 'chamados') + ' no período · ' + c.abertos + ' em aberto agora\nTempo médio até concluir: ' + durOu(c.tConc) }))) : h('p', { class: 'sub' }, 'Nenhum chamado no período.');
+    const grafUrg = barras(E.cad.urgencias.map(u => { const p = per.filter(c => c.urgencia === u.id), cc = conc.filter(c => c.urgencia === u.id);
+      return { rotulo: u.nome, valor: p.length, classe: 'u-' + u.cor,
+        dica: u.nome + ' (prazo ' + prazoHoras(u.prazo_horas) + ')\n' + plural(p.length, 'chamado', 'chamados') + ' no período\nConcluídos no prazo: ' + pct(cc.filter(noPrazo).length, cc.length) +
+          '\nTempo médio até concluir: ' + durOu(media(cc.map(tConc))) }; }));
+    const SEM = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+    const grafSem = barras([1, 2, 3, 4, 5, 6, 0].map(d => { const n = per.filter(c => new Date(c.criado_em).getDay() === d).length;
+      return { rotulo: SEM[d], valor: n, dica: SEM[d] + ': ' + plural(n, 'chamado aberto', 'chamados abertos') + ' (' + pct(n, per.length) + ')' }; }));
+
+    // ---- tabela por loja
+    const tabela = h('div', { class: 'rolagem' }, h('table', null,
+      h('thead', null, h('tr', null, h('th', null, 'Loja'), h('th', { class: 'n' }, 'Abertos no período'), h('th', { class: 'n' }, prim ? prim.nome + 's' : 'Críticos'),
+        h('th', { class: 'n' }, 'Em aberto agora'), h('th', { class: 'n' }, 'Atrasados agora'), h('th', { class: 'n' }, 'Concluídos'),
+        h('th', { class: 'n' }, 'No prazo'), h('th', { class: 'n' }, 'Tempo médio p/ concluir'), h('th', { class: 'n' }, 'Reabertos'))),
+      h('tbody', null, porAbertura.map(l => h('tr', null, h('td', null, l.nome), h('td', { class: 'n' }, l.per), h('td', { class: 'n' }, l.criticos), h('td', { class: 'n' }, l.abertos),
+        h('td', { class: 'n' + (l.atrasados ? ' vermelho' : '') }, l.atrasados), h('td', { class: 'n' }, l.conc), h('td', { class: 'n' }, pct(l.noPrazo, l.conc)),
+        h('td', { class: 'n' }, durOu(l.tConc)), h('td', { class: 'n' }, l.reab)))),
+      lojas.length > 1 && h('tfoot', null, h('tr', null, h('th', null, 'Total'), h('th', { class: 'n' }, per.length), h('th', { class: 'n' }, lojas.reduce((s, l) => s + l.criticos, 0)),
+        h('th', { class: 'n' }, ab.length), h('th', { class: 'n' }, atr.length), h('th', { class: 'n' }, conc.length), h('th', { class: 'n' }, pct(conc.filter(noPrazo).length, conc.length)),
+        h('th', { class: 'n' }, durOu(media(conc.map(tConc)))), h('th', { class: 'n' }, per.filter(c => c.reaberturas > 0).length)))));
+
+    // ---- lista dos atrasados
+    const atrOrd = atr.slice().sort((a, b) => Date.parse(a.prazo_em) - Date.parse(b.prazo_em));
+    const listaAtr = atrOrd.length ? h('div', { class: 'rolagem' }, h('table', null,
+      h('thead', null, h('tr', null, h('th', null, 'Nº'), h('th', null, 'Loja'), h('th', null, 'Problema'), h('th', null, 'Urgência'), h('th', null, 'Situação'), h('th', { class: 'n' }, 'Vencido há'))),
+      h('tbody', null, atrOrd.slice(0, 30).map(c => { const u = urg(c.urgencia);
+        return h('tr', null, h('td', null, h('a', { href: '#/c/' + c.numero, class: 'num' }, num(c.numero))), h('td', null, c.loja_nome), h('td', null, c.titulo),
+          h('td', null, h('span', { class: 'chip ' + u.cor }, u.nome)), h('td', null, ST[c.status]), h('td', { class: 'n vermelho' }, dur(t - Date.parse(c.prazo_em)))); }))),
+      atrOrd.length > 30 && h('p', { class: 'sub' }, 'Mostrando os 30 mais atrasados de ' + atrOrd.length + '.'))
+      : h('p', { class: 'aviso ok' }, '✓ Nenhum chamado atrasado agora.');
+
+    // ---- locais / equipamentos que se repetem
+    const grupos = {};
+    per.forEach(c => { const k = c.loja + '|' + (c.local_problema || '').trim().toLowerCase(); (grupos[k] = grupos[k] || []).push(c); });
+    const repete = Object.values(grupos).filter(g => g.length >= 2).sort((a, b) => b.length - a.length).slice(0, 10);
+    const tabRep = repete.length ? h('div', { class: 'rolagem' }, h('table', null,
+      h('thead', null, h('tr', null, h('th', null, 'Loja'), h('th', null, 'Local / equipamento'), h('th', { class: 'n' }, 'Chamados'), h('th', null, 'Último problema'))),
+      h('tbody', null, repete.map(g => { const ult = g.reduce((m, c) => Date.parse(c.criado_em) > Date.parse(m.criado_em) ? c : m);
+        return h('tr', null, h('td', null, ult.loja_nome), h('td', null, ult.local_problema), h('td', { class: 'n' }, g.length),
+          h('td', null, h('a', { href: '#/c/' + ult.numero }, num(ult.numero)), ' ', ult.titulo)); }))))
+      : h('p', { class: 'sub' }, 'Nenhum local com mais de um chamado no período.');
+
+    por(corpo,
+      secao('Situação agora', 'Chamados ainda não encerrados' + (sLoja.value ? ' desta loja' : ' da rede') + ', no momento.', agora),
+      secao('No período: ' + nomePer, 'Contados pela data de abertura (concluídos: pela data de conclusão). Tempos medidos a partir da abertura ou da última reabertura.', periodo),
+      h('div', { class: 'dash-duas' },
+        secao('Lojas que mais abrem chamados', 'Chamados abertos em ' + nomePer + '. Passe o mouse ou toque numa barra para ver os detalhes.', grafLojas),
+        secao('Atrasados agora, por loja', 'Chamados em aberto com o prazo da urgência vencido.', grafAtraso)),
+      secao('Chamados abertos ' + unidade, nomePer[0].toUpperCase() + nomePer.slice(1) + '. Maior valor: ' + maxB + '.', colunas, eixo),
+      h('div', { class: 'dash-duas' },
+        secao('Por categoria', 'Chamados abertos no período.', grafCat),
+        secao('Por urgência', 'Chamados abertos no período.', grafUrg)),
+      h('div', { class: 'dash-duas' },
+        secao('Por dia da semana', 'Em que dia as lojas mais abrem chamados.', grafSem),
+        secao('Locais que se repetem', 'Mesmo local ou equipamento com 2 ou mais chamados no período: pode valer uma solução definitiva.', tabRep)),
+      secao('Resumo por loja', null, tabela),
+      secao('Chamados atrasados', 'Do mais atrasado para o menos atrasado. Toque no número para abrir o chamado.', listaAtr));
+    rodape.textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' · ' + plural(dados.length, 'chamado', 'chamados') + ' no sistema · atualiza sozinho a cada minuto';
+  }
+
+  async function buscar(forcar) {
+    if (minha !== E.rota) return;
+    try {
+      const m = await ultimaMudanca();
+      if (minha !== E.rota) return;
+      const min = Math.floor(Date.now() / 60000);
+      if (!forcar && m === marca) { if (min !== minuto) { minuto = min; pintar(); } return; }
+      let todos = [], de = 0;
+      while (true) {
+        const lote = await q(E.sb.from('chamados').select(COLS + ',prazo_base_em').order('numero').range(de, de + 999));
+        todos = todos.concat(lote); if (lote.length < 1000) break; de += 1000;
+      }
+      if (minha !== E.rota) return;
+      dados = todos; marca = m; minuto = min;
+      pintar();
+    } catch (e) { if (marca == null) por(corpo, h('div', { class: 'cartao' }, h('p', { class: 'erro-txt' }, e.message))); }
+  }
+  [sPer, sLoja].forEach(s => s.addEventListener('change', pintar));
+  buscar(true);
+  repetir(() => buscar(false), 60000);
+  E.aoVoltar = () => buscar(false);
+
+  por($('#app'), h('div', { class: 'acoes' }, h('h1', { style: 'margin-right:auto' }, 'Dashboard'), h('button', { class: 'btn sec', type: 'button', onclick: exportar }, 'Exportar (Excel)')),
+    h('div', { class: 'filtros' }, sPer, sLoja), corpo, rodape);
 }
 
 function csv(s) {
