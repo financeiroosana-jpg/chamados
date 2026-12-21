@@ -135,6 +135,24 @@ dialog::backdrop{background:rgba(8,14,20,.55)}
 .audio-item{display:grid;gap:6px}
 .audio-item audio{width:100%;max-width:420px;height:40px}
 .audios{display:grid;gap:12px}
+/* impressão dos chamados em aberto */
+#impressao{display:none}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  body>*:not(#impressao){display:none!important}
+  body{background:#fff!important;color:#000!important}
+  #impressao{display:block;font:11px/1.35 Arial,Helvetica,sans-serif;color:#000}
+  #impressao h1{font-size:16px;margin:0 0 2px} #impressao .imp-topo p{margin:0 0 8px;color:#333}
+  #impressao h2{font-size:13px;margin:12px 0 4px;padding:3px 6px;background:#e8e8e8;border-left:4px solid #000}
+  #impressao table{width:100%;border-collapse:collapse;table-layout:fixed;page-break-inside:auto}
+  #impressao tr{page-break-inside:avoid}
+  #impressao th,#impressao td{border:1px solid #999;padding:4px 5px;text-align:left;vertical-align:top;overflow-wrap:break-word;word-break:normal}
+  #impressao th{background:#f2f2f2;color:#000;font-size:10px;text-transform:uppercase}
+  #impressao th:nth-child(1){width:7%} #impressao th:nth-child(2){width:12%} #impressao th:nth-child(3){width:30%}
+  #impressao th:nth-child(4){width:12%} #impressao th:nth-child(5){width:11%} #impressao th:nth-child(6){width:10%} #impressao th:nth-child(7){width:18%}
+  #impressao .imp-desc{color:#333;margin-top:2px}
+  #impressao section{page-break-inside:auto}
+}
 /* dashboard */
 .dash-duas{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
 .tile small{font-size:12px;color:var(--sub)}
@@ -192,14 +210,15 @@ const DOMINIO_LOGIN = 'superosana.com.br';
 /* ================================================================================== */
 
 const ABERTOS = ['aberto', 'em_atendimento', 'aguardando'];
-const ST = { aberto: 'Aberto', em_atendimento: 'Em atendimento', aguardando: 'Aguardando peça/terceiro', concluido: 'Concluído', cancelado: 'Cancelado' };
+const URG_FOTO = 'critica';   // urgência em que foto e explicação são obrigatórias
+const ST = { aberto: 'Aberto', em_atendimento: 'Em atendimento', aguardando: 'Aguardando peça/terceiro', concluido: 'Resolvido', cancelado: 'Cancelado' };
 const EV = { novo: 'Novo chamado', reaberto: 'Reabertura', reenvio: 'Reenvio', comentario: 'Comentário da loja', audio: 'Áudio da loja', urgencia: 'Mudança de urgência', vencido: 'Prazo vencido', sem_atendimento: 'Sem atendimento', teste: 'Teste' };
 const NS = { pendente: 'Na fila', enviando: 'Enviando', enviado: 'Enviado', falhou: 'Não entregue', sem_provedor: 'Envio não configurado' };
 /* Níveis de acesso. Quem pode o quê é decidido no banco; aqui é só o que cada um enxerga na tela. */
 const PAPEL = { admin: 'Administrador', manutencao: 'Operador de manutenção', volante: 'Gerente volante', gerente: 'Gerente de loja', usuario: 'Usuário', pendente: 'Sem acesso' };
 const PAPEL_AJUDA = {
   admin: 'Faz tudo: atende os chamados, muda as configurações e libera os usuários.',
-  manutencao: 'Vê os chamados de todas as lojas, atende, comenta, conclui, cancela e reabre. Não mexe nas configurações nem nos usuários.',
+  manutencao: 'Vê os chamados de todas as lojas, atende, comenta, resolve, cancela e reabre. Não mexe nas configurações nem nos usuários.',
   volante: 'Vê e abre chamados de todas as lojas, comenta e reabre. Não muda a situação do chamado.',
   gerente: 'Vê e abre os chamados da sua loja, comenta e reabre.',
   usuario: 'Abre chamados da sua loja e vê somente os que ele mesmo abriu.',
@@ -296,12 +315,13 @@ function prazoHoras(hs) {
   if (hs < 48) return String(hs).replace('.', ',') + ' h';
   return String(Math.round(hs / 24 * 10) / 10).replace('.', ',') + ' dias';
 }
+function prazoTexto(u) { return u.mesmo_dia ? 'no mesmo dia' : 'em até ' + prazoHoras(u.prazo_horas); }
 function urg(id) { return E.cad.urgencias.find(u => u.id === id) || { id, nome: id, cor: 'cinza', prazo_horas: 0, ordem: 99 }; }
 function prazoInfo(c) {
   if (c.status === 'cancelado') return null;
   if (c.status === 'concluido') {
     const ok = Date.parse(c.concluido_em) <= Date.parse(c.prazo_em);
-    return { texto: ok ? 'Concluído no prazo' : 'Concluído fora do prazo', classe: ok ? 'ok' : 'atraso' };
+    return { texto: ok ? 'Resolvido no prazo' : 'Resolvido fora do prazo', classe: ok ? 'ok' : 'atraso' };
   }
   const falta = Date.parse(c.prazo_em) - Date.now();
   if (falta >= 0) return { texto: 'Vence em ' + dur(falta), classe: falta < 3600000 ? 'perto' : '' };
@@ -572,13 +592,22 @@ function telaNovo() {
   const taDesc = h('textarea', { maxlength: 2000, rows: 4, placeholder: 'Desde quando acontece, o que já foi tentado, alguma informação que ajude.' });
   const urgs = h('div', { class: 'urgs', role: 'radiogroup', 'aria-label': 'Urgência' }, E.cad.urgencias.map(u =>
     h('label', { class: 'urg ' + u.cor }, h('input', { type: 'radio', name: 'urgencia', value: u.id }),
-      h('b', null, u.nome), h('em', null, 'Atender em até ' + prazoHoras(u.prazo_horas)), h('span', null, u.descricao))));
+      h('b', null, u.nome), h('em', null, 'Atender ' + prazoTexto(u)), h('span', null, u.descricao))));
   const galeria = h('div', { class: 'fotos' });
   const inFoto = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   const erro = h('p', { class: 'erro-txt', role: 'alert', hidden: true });
   const btn = h('button', { type: 'submit', class: 'btn grande' }, 'Abrir chamado');
   const grav = criarGravador({ guardar: true });
   E.aoSair = grav.parar;
+  // Urgência crítica: foto e explicação passam a ser obrigatórias (os rótulos mudam ao escolher).
+  const rotDesc = h('span', null), rotFotos = h('span', { class: 'rotulo' });
+  const btFoto = h('button', { type: 'button', class: 'btn sec', onclick: () => inFoto.click() }, '📷 Adicionar foto');
+  function rotulos() {
+    const m = urgs.querySelector('input:checked'), crit = !!m && m.value === URG_FOTO;
+    rotDesc.textContent = crit ? 'Detalhes (obrigatório no chamado crítico)' : 'Detalhes (opcional)';
+    rotFotos.textContent = crit ? 'Fotos (obrigatório pelo menos 1 no chamado crítico, até 4)' : 'Fotos (opcional, até 4)';
+  }
+  urgs.addEventListener('change', rotulos); rotulos();
 
   function pintarFotos() {
     por(galeria, fotos.map((f, i) => h('div', { class: 'mini' }, h('img', { src: f.url, alt: 'Foto ' + (i + 1) }),
@@ -604,6 +633,8 @@ function telaNovo() {
     else if (!d.urgencia) { falta = 'Escolha a urgência.'; foco = urgs.querySelector('input'); }
     else if (d.titulo.length < 3) { falta = 'Descreva o problema em poucas palavras.'; foco = inTitulo; }
     else if (d.local.length < 2) { falta = 'Informe o local ou o equipamento.'; foco = inLocal; }
+    else if (d.urgencia === URG_FOTO && d.descricao.length < 10) { falta = 'Chamado crítico: explique o problema nos detalhes.'; foco = taDesc; }
+    else if (d.urgencia === URG_FOTO && !fotos.length) { falta = 'Chamado crítico: adicione pelo menos uma foto.'; foco = btFoto; }
     if (falta) { erro.textContent = falta; erro.hidden = false; foco.focus(); return; }
     erro.hidden = true; btn.disabled = true; btn.textContent = 'Enviando…';
     try {
@@ -636,9 +667,8 @@ function telaNovo() {
     h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Urgência'), urgs),
     h('label', { class: 'campo' }, h('span', null, 'Qual é o problema?'), inTitulo),
     h('label', { class: 'campo' }, h('span', null, 'Local ou equipamento'), inLocal),
-    h('label', { class: 'campo' }, h('span', null, 'Detalhes (opcional)'), taDesc),
-    h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Fotos (opcional, até 4)'), galeria,
-      h('div', null, h('button', { type: 'button', class: 'btn sec', onclick: () => inFoto.click() }, '📷 Adicionar foto')), inFoto),
+    h('label', { class: 'campo' }, rotDesc, taDesc),
+    h('div', { class: 'campo' }, rotFotos, galeria, h('div', null, btFoto), inFoto),
     h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Áudio (opcional, até ' + seg(AUDIO_MAX_SEG).replace(':00', '') + ' minutos)'),
       h('small', null, 'Explique o problema falando, se for mais fácil do que escrever.'), grav.el),
     erro, h('div', { class: 'acoes' }, btn)));
@@ -683,8 +713,7 @@ function telaLista() {
       const ab = dados.filter(aberto);
       const tile = (n, r, cls) => h('div', { class: 'tile ' + (cls && n ? cls : '') }, h('b', null, n), h('span', null, r));
       const prim = E.cad.urgencias[0];
-      por(tiles, tile(ab.filter(c => c.status === 'aberto').length, 'Aguardando início'), tile(ab.filter(c => c.status === 'em_atendimento').length, 'Em atendimento'),
-        tile(ab.filter(c => c.status === 'aguardando').length, 'Aguardando peça/terceiro'), tile(ab.filter(c => Date.parse(c.prazo_em) < t).length, 'Com prazo vencido', 'atraso'),
+      por(tiles, tile(ab.length, 'Em aberto'), tile(ab.filter(c => Date.parse(c.prazo_em) < t).length, 'Com prazo vencido', 'atraso'),
         prim && tile(ab.filter(c => c.urgencia === prim.id).length, prim.nome + 's em aberto', 'critico'));
     }
     const v = dados.filter(c => (!todas || !sLoja.value || String(c.loja) === sLoja.value) &&
@@ -732,13 +761,47 @@ function telaLista() {
   const titulo = man ? 'Painel da manutenção' : todas ? 'Chamados de todas as lojas'
     : meuPapel() === 'usuario' ? 'Meus chamados' : 'Chamados da loja' + (lj ? ' ' + lj.codigo + ' - ' + lj.nome : '');
   // A planilha traz o que a pessoa enxerga; para o usuário comum (só os próprios chamados) ela não aparece.
+  const btImp = h('button', { class: 'btn sec', type: 'button', onclick: () => imprimirAbertos(todas && sLoja.value ? Number(sLoja.value) : null) }, '🖨️ Imprimir abertos');
   const cab = meuPapel() !== 'usuario'
-    ? h('div', { class: 'acoes' }, h('h1', { style: 'margin-right:auto' }, titulo), h('button', { class: 'btn sec', type: 'button', onclick: exportar }, 'Exportar (Excel)'))
-    : h('h1', null, titulo);
+    ? h('div', { class: 'acoes' }, h('h1', { style: 'margin-right:auto' }, titulo), btImp, h('button', { class: 'btn sec', type: 'button', onclick: exportar }, 'Exportar (Excel)'))
+    : h('div', { class: 'acoes' }, h('h1', { style: 'margin-right:auto' }, titulo), btImp);
   por($('#app'), cab,
     man && !telWa() && h('div', { class: 'aviso alerta' }, 'O WhatsApp do responsável ainda não está configurado. ',
       ehAdmin() ? h('a', { href: '#/config' }, 'Configurar agora') : 'Peça ao administrador para configurar.'),
     todas && tiles, h('div', { class: 'filtros' }, todas && sLoja, sSit, sUrg, sCat, busca), lista, rodape);
+}
+
+/* ---------- impressão dos chamados em aberto ---------- */
+// Ordem: urgência (crítica primeiro), depois loja, depois o prazo. Imprime o que a pessoa enxerga; com loja escolhida no filtro, só ela.
+async function imprimirAbertos(soLoja) {
+  let lista;
+  try { lista = await q(E.sb.from('chamados').select(COLS + ',descricao').in('status', ABERTOS).order('numero')); }
+  catch (e) { toast(e.message, true); return; }
+  if (soLoja != null) lista = lista.filter(c => c.loja === soLoja);
+  if (!lista.length) { toast('Não há chamados em aberto para imprimir.'); return; }
+  lista.sort((a, b) => urg(a.urgencia).ordem - urg(b.urgencia).ordem || a.loja - b.loja || Date.parse(a.prazo_em) - Date.parse(b.prazo_em));
+  const agora = Date.now();
+  const grupos = E.cad.urgencias.map(u => ({ u, cs: lista.filter(c => c.urgencia === u.id) })).filter(g => g.cs.length);
+  const lj = soLoja != null ? (E.cad.lojas.find(l => l.codigo === soLoja) || {}) : null;
+  const folha = h('div', null,
+    h('div', { class: 'imp-topo' }, h('h1', null, 'Chamados de manutenção em aberto' + (lj ? ' — ' + soLoja + ' - ' + (lj.nome || '') : '')),
+      h('p', null, 'Rede Osana · impresso em ' + dataHora(new Date().toISOString()) + ' por ' + (meuNome() || E.perfil.usuario || '') + ' · ' +
+        plural(lista.length, 'chamado', 'chamados') + ' · ordem: urgência, loja e prazo')),
+    grupos.map(g => h('section', null,
+      h('h2', null, g.u.nome + ' — ' + plural(g.cs.length, 'chamado', 'chamados') + ' (atender ' + prazoTexto(g.u) + ')'),
+      h('table', null,
+        h('thead', null, h('tr', null, ['Nº', 'Loja', 'Problema', 'Categoria', 'Aberto em / por', 'Prazo', 'Visto / observação'].map(x => h('th', null, x)))),
+        h('tbody', null, g.cs.map(c => {
+          const venc = Date.parse(c.prazo_em) < agora;
+          return h('tr', null, h('td', null, num(c.numero)), h('td', null, c.loja_nome),
+            h('td', null, h('b', null, c.titulo), h('div', null, '📍 ' + c.local_problema), c.descricao && h('div', { class: 'imp-desc' }, c.descricao.length > 220 ? c.descricao.slice(0, 220) + '…' : c.descricao)),
+            h('td', null, c.categoria), h('td', null, dataHora(c.criado_em), h('div', null, c.solicitante)),
+            h('td', null, dataHora(c.prazo_em), venc && h('div', null, h('b', null, 'VENCIDO'))), h('td', null, ''));
+        }))))));
+  let area = $('#impressao');
+  if (!area) { area = h('div', { id: 'impressao' }); document.body.appendChild(area); }
+  por(area, folha);
+  setTimeout(() => window.print(), 50);
 }
 
 /* ---------- dashboard (só administrador) ---------- */
@@ -817,10 +880,10 @@ function telaDashboard() {
       tile(isFinite(antigo) ? dur(t - antigo) : '—', 'Mais antigo em aberto'));
     const periodo = h('div', { class: 'tiles' },
       tile(per.length, 'Abertos'),
-      tile(conc.length, 'Concluídos'),
-      tile(pct(conc.filter(noPrazo).length, conc.length), 'Concluídos no prazo', '', plural(conc.filter(c => !noPrazo(c)).length, 'fora do prazo', 'fora do prazo')),
+      tile(conc.length, 'Resolvidos'),
+      tile(pct(conc.filter(noPrazo).length, conc.length), 'Resolvidos no prazo', '', plural(conc.filter(c => !noPrazo(c)).length, 'fora do prazo', 'fora do prazo')),
       tile(durOu(media(per.filter(c => c.iniciado_em).map(tIni))), 'Tempo médio até começar'),
-      tile(durOu(media(conc.map(tConc))), 'Tempo médio até concluir'),
+      tile(durOu(media(conc.map(tConc))), 'Tempo médio até resolver'),
       tile(per.filter(c => c.reaberturas > 0).length, 'Reabertos', '', 'o problema voltou'),
       tile(per.filter(c => c.status === 'cancelado').length, 'Cancelados'));
 
@@ -836,7 +899,7 @@ function telaDashboard() {
     const porAbertura = lojas.slice().sort((a, b) => b.per - a.per || a.cod - b.cod);
     const grafLojas = barras(porAbertura.map(l => ({ rotulo: l.nome, valor: l.per,
       dica: l.nome + '\n' + plural(l.per, 'chamado aberto', 'chamados abertos') + ' no período\nEm aberto agora: ' + l.abertos + ' · atrasados: ' + l.atrasados +
-        '\nConcluídos no prazo: ' + pct(l.noPrazo, l.conc) })));
+        '\nResolvidos no prazo: ' + pct(l.noPrazo, l.conc) })));
     const comAtraso = lojas.filter(l => l.atrasados).sort((a, b) => b.atrasados - a.atrasados);
     const grafAtraso = comAtraso.length ? barras(comAtraso.map(l => ({ rotulo: l.nome, valor: l.atrasados, classe: 'atraso',
       dica: l.nome + '\n' + plural(l.atrasados, 'chamado atrasado', 'chamados atrasados') + ' de ' + l.abertos + ' em aberto' })))
@@ -859,7 +922,7 @@ function telaDashboard() {
     const maxB = Math.max(1, ...baldes.map(b => b.n));
     const colunas = h('div', { class: 'colunas' }, baldes.map(b => comDica(h('div', { class: 'coluna', tabindex: 0 },
       h('i', { style: 'height:' + (b.n ? Math.max(2, b.n / maxB * 100).toFixed(1) + '%' : '0') })),
-      (passo === 'dia' ? rotData(b.ini) : passo === 'semana' ? 'Semana de ' + rotData(b.ini) : rotData(b.ini)) + '\n' + plural(b.n, 'chamado aberto', 'chamados abertos') + '\n' + plural(b.conc, 'concluído', 'concluídos'))));
+      (passo === 'dia' ? rotData(b.ini) : passo === 'semana' ? 'Semana de ' + rotData(b.ini) : rotData(b.ini)) + '\n' + plural(b.n, 'chamado aberto', 'chamados abertos') + '\n' + plural(b.conc, 'resolvido', 'resolvidos'))));
     const eixo = h('div', { class: 'eixo' }, h('span', null, baldes.length ? rotData(baldes[0].ini) : ''),
       baldes.length > 2 && h('span', null, rotData(baldes[Math.floor(baldes.length / 2)].ini)), h('span', null, baldes.length > 1 ? rotData(baldes[baldes.length - 1].ini) : ''));
     const unidade = passo === 'dia' ? 'por dia' : passo === 'semana' ? 'por semana' : 'por mês';
@@ -870,11 +933,11 @@ function telaDashboard() {
       return { nome, n: p.length, abertos: ab.filter(c => c.categoria === nome).length, tConc: media(cc.map(tConc)) };
     }).sort((a, b) => b.n - a.n);
     const grafCat = cats.length ? barras(cats.map(c => ({ rotulo: c.nome, valor: c.n,
-      dica: c.nome + '\n' + plural(c.n, 'chamado', 'chamados') + ' no período · ' + c.abertos + ' em aberto agora\nTempo médio até concluir: ' + durOu(c.tConc) }))) : h('p', { class: 'sub' }, 'Nenhum chamado no período.');
+      dica: c.nome + '\n' + plural(c.n, 'chamado', 'chamados') + ' no período · ' + c.abertos + ' em aberto agora\nTempo médio até resolver: ' + durOu(c.tConc) }))) : h('p', { class: 'sub' }, 'Nenhum chamado no período.');
     const grafUrg = barras(E.cad.urgencias.map(u => { const p = per.filter(c => c.urgencia === u.id), cc = conc.filter(c => c.urgencia === u.id);
       return { rotulo: u.nome, valor: p.length, classe: 'u-' + u.cor,
-        dica: u.nome + ' (prazo ' + prazoHoras(u.prazo_horas) + ')\n' + plural(p.length, 'chamado', 'chamados') + ' no período\nConcluídos no prazo: ' + pct(cc.filter(noPrazo).length, cc.length) +
-          '\nTempo médio até concluir: ' + durOu(media(cc.map(tConc))) }; }));
+        dica: u.nome + ' (prazo ' + prazoTexto(u) + ')\n' + plural(p.length, 'chamado', 'chamados') + ' no período\nResolvidos no prazo: ' + pct(cc.filter(noPrazo).length, cc.length) +
+          '\nTempo médio até resolver: ' + durOu(media(cc.map(tConc))) }; }));
     const SEM = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
     const grafSem = barras([1, 2, 3, 4, 5, 6, 0].map(d => { const n = per.filter(c => new Date(c.criado_em).getDay() === d).length;
       return { rotulo: SEM[d], valor: n, dica: SEM[d] + ': ' + plural(n, 'chamado aberto', 'chamados abertos') + ' (' + pct(n, per.length) + ')' }; }));
@@ -882,8 +945,8 @@ function telaDashboard() {
     // ---- tabela por loja
     const tabela = h('div', { class: 'rolagem' }, h('table', null,
       h('thead', null, h('tr', null, h('th', null, 'Loja'), h('th', { class: 'n' }, 'Abertos no período'), h('th', { class: 'n' }, prim ? prim.nome + 's' : 'Críticos'),
-        h('th', { class: 'n' }, 'Em aberto agora'), h('th', { class: 'n' }, 'Atrasados agora'), h('th', { class: 'n' }, 'Concluídos'),
-        h('th', { class: 'n' }, 'No prazo'), h('th', { class: 'n' }, 'Tempo médio p/ concluir'), h('th', { class: 'n' }, 'Reabertos'))),
+        h('th', { class: 'n' }, 'Em aberto agora'), h('th', { class: 'n' }, 'Atrasados agora'), h('th', { class: 'n' }, 'Resolvidos'),
+        h('th', { class: 'n' }, 'No prazo'), h('th', { class: 'n' }, 'Tempo médio p/ resolver'), h('th', { class: 'n' }, 'Reabertos'))),
       h('tbody', null, porAbertura.map(l => h('tr', null, h('td', null, l.nome), h('td', { class: 'n' }, l.per), h('td', { class: 'n' }, l.criticos), h('td', { class: 'n' }, l.abertos),
         h('td', { class: 'n' + (l.atrasados ? ' vermelho' : '') }, l.atrasados), h('td', { class: 'n' }, l.conc), h('td', { class: 'n' }, pct(l.noPrazo, l.conc)),
         h('td', { class: 'n' }, durOu(l.tConc)), h('td', { class: 'n' }, l.reab)))),
@@ -914,7 +977,7 @@ function telaDashboard() {
 
     por(corpo,
       secao('Situação agora', 'Chamados ainda não encerrados' + (sLoja.value ? ' desta loja' : ' da rede') + ', no momento.', agora),
-      secao('No período: ' + nomePer, 'Contados pela data de abertura (concluídos: pela data de conclusão). Tempos medidos a partir da abertura ou da última reabertura.', periodo),
+      secao('No período: ' + nomePer, 'Contados pela data de abertura (resolvidos: pela data em que foram resolvidos). Tempos medidos a partir da abertura ou da última reabertura.', periodo),
       h('div', { class: 'dash-duas' },
         secao('Lojas que mais abrem chamados', 'Chamados abertos em ' + nomePer + '. Passe o mouse ou toque numa barra para ver os detalhes.', grafLojas),
         secao('Atrasados agora, por loja', 'Chamados em aberto com o prazo da urgência vencido.', grafAtraso)),
@@ -1070,13 +1133,13 @@ async function telaDetalhe(numero) {
 
   async function mudar(status) {
     const rot = { em_atendimento: ['Iniciar atendimento', 'Observação (opcional)', false, 'Iniciar', ''], aguardando: ['Aguardando peça ou terceiro', 'O que está sendo aguardado?', true, 'Salvar', ''],
-      concluido: ['Concluir chamado', 'O que foi feito?', true, 'Concluir', 'ok'], cancelado: ['Cancelar chamado', 'Motivo do cancelamento', true, 'Cancelar chamado', 'perigo'] }[status];
+      concluido: ['Chamado resolvido', 'O que foi feito?', true, 'Resolvido', 'ok'], cancelado: ['Cancelar chamado', 'Motivo do cancelamento', true, 'Cancelar chamado', 'perigo'] }[status];
     const v = await perguntar({ titulo: rot[0] + ' ' + num(c.numero), botao: rot[3], classe: rot[4], campos: [{ id: 'texto', rotulo: rot[1], tipo: 'textarea', obrigatorio: rot[2], min: 3 }] });
     if (v) acao(() => rpc('mudar_status', { p_numero: numero, p_status: status, p_texto: v.texto }), 'Situação atualizada.');
   }
   async function classificar() {
     const v = await perguntar({ titulo: 'Alterar urgência ou categoria', botao: 'Salvar', campos: [
-      { id: 'urgencia', rotulo: 'Urgência', tipo: 'select', valor: c.urgencia, opcoes: E.cad.urgencias.map(u => ({ valor: u.id, rotulo: u.nome + ' — até ' + prazoHoras(u.prazo_horas) })) },
+      { id: 'urgencia', rotulo: 'Urgência', tipo: 'select', valor: c.urgencia, opcoes: E.cad.urgencias.map(u => ({ valor: u.id, rotulo: u.nome + ' — ' + prazoTexto(u) })) },
       { id: 'categoria', rotulo: 'Categoria', tipo: 'select', valor: c.categoria, opcoes: [...new Set([c.categoria, ...catsAtivas()])].map(x => ({ valor: x, rotulo: x })) }] });
     if (v && (v.urgencia !== c.urgencia || v.categoria !== c.categoria))
       acao(() => rpc('classificar', { p_numero: numero, p_urgencia: v.urgencia, p_categoria: v.categoria }), 'Chamado atualizado.');
@@ -1114,7 +1177,7 @@ async function telaDetalhe(numero) {
         h('h1', { style: 'overflow-wrap:anywhere' }, c.titulo),
         h('div', { class: 'grade' }, item('Loja', c.loja_nome), item('Categoria', c.categoria), item('Local ou equipamento', c.local_problema),
           item('Aberto por', c.solicitante + (c.contato ? ' · ' + c.contato : '')), item('Aberto em', dataHora(c.criado_em)), item('Prazo de atendimento', dataHora(c.prazo_em)),
-          item('Início do atendimento', dataHora(c.iniciado_em)), item(c.status === 'cancelado' ? 'Cancelado em' : 'Concluído em', dataHora(c.concluido_em))),
+          item('Início do atendimento', dataHora(c.iniciado_em)), item(c.status === 'cancelado' ? 'Cancelado em' : 'Resolvido em', dataHora(c.concluido_em))),
         c.descricao && h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Detalhes'), h('p', { class: 'texto' }, c.descricao)),
         c.status === 'concluido' && c.solucao && h('div', { class: 'aviso ok' }, h('b', null, 'O que foi feito'), h('span', { class: 'texto' }, c.solucao)),
         fotos.length > 0 && h('div', { class: 'fotos' }, fotos.map((f, i) => urls[f.caminho]
@@ -1129,11 +1192,7 @@ async function telaDetalhe(numero) {
         inFoto),
       man && h('div', { class: 'cartao' }, h('h2', null, 'Ações da manutenção'),
         h('div', { class: 'acoes' }, aberto(c) ? [
-          c.status !== 'em_atendimento' && bt(c.status === 'aguardando' ? 'Retomar atendimento' : 'Iniciar atendimento', () => mudar('em_atendimento')),
-          bt('Concluir', () => mudar('concluido'), 'ok'),
-          c.status !== 'aguardando' && bt('Aguardando peça/terceiro', () => mudar('aguardando'), 'sec'),
-          bt('Alterar urgência/categoria', classificar, 'sec'),
-          bt('Reenviar aviso', () => acao(() => rpc('reenviar_aviso', { p_numero: numero }), 'Aviso colocado na fila.'), 'sec'),
+          bt('✔ Resolvido', () => mudar('concluido'), 'ok'),
           bt('Cancelar chamado', () => mudar('cancelado'), 'perigo-sec')
         ] : bt('Reabrir chamado', reabrir)),
         avisos.length > 0 && h('div', { class: 'rolagem' }, h('table', null,
@@ -1248,7 +1307,7 @@ async function telaConfig() {
     h('div', { class: 'cartao' }, h('h2', null, 'Prazos por urgência'),
       h('div', { class: 'rolagem' }, h('table', null,
         h('thead', null, h('tr', null, ['Urgência', 'Prazo (horas)', 'Reaviso se ninguém iniciar (min, 0 = não)', 'Quando usar'].map(x => h('th', null, x)))),
-        h('tbody', null, linhasUrg.map(l => h('tr', null, h('td', null, h('span', { class: 'chip ' + l.u.cor }, l.u.nome)), h('td', null, l.prazo), h('td', null, l.reaviso), h('td', { class: 'largo' }, l.desc))))))),
+        h('tbody', null, linhasUrg.map(l => h('tr', null, h('td', null, h('span', { class: 'chip ' + l.u.cor }, l.u.nome)), h('td', null, l.u.mesmo_dia ? [h('span', null, 'No mesmo dia'), (l.prazo.hidden = true, l.prazo)] : l.prazo), h('td', null, l.reaviso), h('td', { class: 'largo' }, l.desc))))))),
     h('div', { class: 'cartao' }, h('h2', null, 'Lojas e categorias'),
       h('div', { class: 'duas' }, h('label', { class: 'campo' }, h('span', null, 'Lojas (uma por linha: código - nome)'), taLojas),
         h('label', { class: 'campo' }, h('span', null, 'Categorias (uma por linha)'), taCats))),
