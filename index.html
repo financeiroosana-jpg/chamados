@@ -131,6 +131,10 @@ dialog{border:1px solid var(--linha);border-radius:14px;padding:18px;width:min(5
 dialog::backdrop{background:rgba(8,14,20,.55)}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#17212b;color:#fff;padding:11px 16px;border-radius:10px;font-weight:600;font-size:14.5px;max-width:calc(100vw - 24px);z-index:20;box-shadow:0 6px 24px rgba(0,0,0,.3)}
 #toast.erro{background:#8f1d16}
+.gravando{font-weight:700;color:var(--erro);font-variant-numeric:tabular-nums}
+.audio-item{display:grid;gap:6px}
+.audio-item audio{width:100%;max-width:420px;height:40px}
+.audios{display:grid;gap:12px}
 /* dashboard */
 .dash-duas{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
 .tile small{font-size:12px;color:var(--sub)}
@@ -189,7 +193,7 @@ const DOMINIO_LOGIN = 'superosana.com.br';
 
 const ABERTOS = ['aberto', 'em_atendimento', 'aguardando'];
 const ST = { aberto: 'Aberto', em_atendimento: 'Em atendimento', aguardando: 'Aguardando peça/terceiro', concluido: 'Concluído', cancelado: 'Cancelado' };
-const EV = { novo: 'Novo chamado', reaberto: 'Reabertura', reenvio: 'Reenvio', comentario: 'Comentário da loja', urgencia: 'Mudança de urgência', vencido: 'Prazo vencido', sem_atendimento: 'Sem atendimento', teste: 'Teste' };
+const EV = { novo: 'Novo chamado', reaberto: 'Reabertura', reenvio: 'Reenvio', comentario: 'Comentário da loja', audio: 'Áudio da loja', urgencia: 'Mudança de urgência', vencido: 'Prazo vencido', sem_atendimento: 'Sem atendimento', teste: 'Teste' };
 const NS = { pendente: 'Na fila', enviando: 'Enviando', enviado: 'Enviado', falhou: 'Não entregue', sem_provedor: 'Envio não configurado' };
 /* Níveis de acesso. Quem pode o quê é decidido no banco; aqui é só o que cada um enxerga na tela. */
 const PAPEL = { admin: 'Administrador', manutencao: 'Operador de manutenção', volante: 'Gerente volante', gerente: 'Gerente de loja', usuario: 'Usuário', pendente: 'Sem acesso' };
@@ -386,6 +390,83 @@ async function enviarFoto(numero, blob, autor) {
   await rpc('registrar_foto', { p_numero: numero, p_caminho: caminho, p_autor: autor });
 }
 
+/* ---------- áudio ---------- */
+const AUDIO_MAX_SEG = 120, AUDIO_MAX_POR_CHAMADO = 5;
+const EXT_AUDIO = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3' };
+const seg = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+async function enviarAudio(numero, a, autor) {
+  const caminho = numero + '/audio-' + idAleatorio() + '.' + (EXT_AUDIO[a.tipo] || 'webm');
+  await q(E.sb.storage.from('fotos').upload(caminho, a.blob, { contentType: a.tipo, upsert: false }));
+  await rpc('registrar_audio', { p_numero: numero, p_caminho: caminho, p_autor: autor, p_segundos: a.segundos });
+}
+// Gravador: botão "Gravar áudio" → gravando (tempo + Parar) → ouvir antes (Enviar / Descartar).
+// opc.aoEnviar(audio) envia e devolve true quando deu certo; com opc.guardar o áudio só fica guardado (tela de abrir chamado).
+function criarGravador(opc) {
+  const el = h('div', { class: 'gravador' });
+  let rec = null, stream = null, pedacos = [], inicio = 0, relogio = null, audio = null, url = null, cancelado = false;
+  const limpar = () => { clearInterval(relogio); relogio = null; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
+  const descartar = () => { if (url) URL.revokeObjectURL(url); url = null; audio = null; ocioso(); };
+  function ocioso() {
+    por(el, h('button', { type: 'button', class: 'btn sec', onclick: comecar }, '🎤 Gravar áudio'));
+  }
+  async function comecar() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      toast('Este navegador não consegue gravar áudio. Use o Chrome (Android) ou o Safari (iPhone) atualizados.', true); return;
+    }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) {
+      toast(e && e.name === 'NotFoundError' ? 'Nenhum microfone encontrado neste aparelho.'
+        : 'Sem permissão para usar o microfone. Toque no cadeado ao lado do endereço do site e libere o microfone.', true);
+      limpar(); return;
+    }
+    const tipos = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/aac', 'audio/webm', 'audio/ogg;codecs=opus'];
+    const tipo = tipos.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    try { rec = new MediaRecorder(stream, Object.assign({ audioBitsPerSecond: 48000 }, tipo ? { mimeType: tipo } : {})); }
+    catch (e) { toast('Não foi possível iniciar a gravação.', true); limpar(); return; }
+    pedacos = []; cancelado = false;
+    rec.ondataavailable = ev => { if (ev.data && ev.data.size) pedacos.push(ev.data); };
+    rec.onstop = () => {
+      const segundos = Math.max(1, Math.round((Date.now() - inicio) / 1000));
+      limpar();
+      if (cancelado) { ocioso(); return; }
+      const mime = ((rec.mimeType || tipo || 'audio/webm').split(';')[0] || 'audio/webm').trim();
+      const blob = new Blob(pedacos, { type: mime });
+      if (!blob.size || segundos < 1) { toast('Não gravou nada. Tente de novo.', true); ocioso(); return; }
+      if (blob.size > 6 * 1024 * 1024) { toast('Áudio grande demais. Grave um mais curto.', true); ocioso(); return; }
+      audio = { blob, tipo: EXT_AUDIO[mime] ? mime : 'audio/webm', segundos };
+      url = URL.createObjectURL(blob);
+      ouvir();
+    };
+    inicio = Date.now();
+    rec.start(1000);
+    const tempo = h('span', { class: 'gravando' }, '● Gravando 0:00');
+    por(el, h('div', { class: 'acoes' }, tempo,
+      h('button', { type: 'button', class: 'btn', onclick: () => rec.state !== 'inactive' && rec.stop() }, '■ Parar'),
+      h('button', { type: 'button', class: 'btn sec', onclick: () => { cancelado = true; if (rec.state !== 'inactive') rec.stop(); } }, 'Cancelar')));
+    relogio = setInterval(() => {
+      const s = Math.floor((Date.now() - inicio) / 1000);
+      tempo.textContent = '● Gravando ' + seg(s) + ' de ' + seg(AUDIO_MAX_SEG);
+      if (s >= AUDIO_MAX_SEG && rec.state !== 'inactive') rec.stop();
+    }, 250);
+  }
+  function ouvir() {
+    const player = h('audio', { controls: true, src: url, preload: 'metadata' });
+    if (opc.guardar) {
+      por(el, h('div', { class: 'audio-item' }, h('span', { class: 'sub' }, '🎤 Áudio de ' + seg(audio.segundos) + ' — vai junto com o chamado'), player,
+        h('div', null, h('button', { type: 'button', class: 'btn sec', onclick: descartar }, 'Descartar áudio'))));
+      return;
+    }
+    const enviar = h('button', { type: 'button', class: 'btn', onclick: async () => {
+      enviar.disabled = true; enviar.textContent = 'Enviando…';
+      if (await opc.aoEnviar(audio)) descartar(); else { enviar.disabled = false; enviar.textContent = 'Enviar áudio'; }
+    } }, 'Enviar áudio');
+    por(el, h('div', { class: 'audio-item' }, h('span', { class: 'sub' }, 'Ouça antes de enviar (' + seg(audio.segundos) + '):'), player,
+      h('div', { class: 'acoes' }, enviar, h('button', { type: 'button', class: 'btn sec', onclick: descartar }, 'Descartar'))));
+  }
+  ocioso();
+  return { el, valor: () => audio, parar: () => { cancelado = true; if (rec && rec.state !== 'inactive') rec.stop(); limpar(); }, ocupado: () => !!relogio || !!audio };
+}
+
 /* ---------- rotas ---------- */
 function pararTimer() { clearInterval(E.timer); E.timer = null; if (E.dica) E.dica.hidden = true; }
 function repetir(fn, ms) {
@@ -396,6 +477,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && E.
 
 function rota() {
   pararTimer(); E.aoVoltar = null; E.rota++;
+  if (E.aoSair) { E.aoSair(); E.aoSair = null; }   // desliga o microfone se a pessoa sair da tela gravando
   if ($('#dlg').open) $('#dlg').close();
   if (!E.sessao || !E.perfil) { telaEntrar(); return; }
   if (E.perfil.papel === 'pendente') { telaPendente(); return; }
@@ -495,6 +577,8 @@ function telaNovo() {
   const inFoto = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   const erro = h('p', { class: 'erro-txt', role: 'alert', hidden: true });
   const btn = h('button', { type: 'submit', class: 'btn grande' }, 'Abrir chamado');
+  const grav = criarGravador({ guardar: true });
+  E.aoSair = grav.parar;
 
   function pintarFotos() {
     por(galeria, fotos.map((f, i) => h('div', { class: 'mini' }, h('img', { src: f.url, alt: 'Foto ' + (i + 1) }),
@@ -534,7 +618,12 @@ function telaNovo() {
         btn.textContent = 'Enviando foto ' + (i + 1) + ' de ' + fotos.length + '…';
         try { await enviarFoto(numero, fotos[i].blob, d.solicitante); } catch (e) { falhas++; }
       }
-      E.recem = { numero, falhas };
+      let falhaAudio = false;
+      if (grav.valor()) {
+        btn.textContent = 'Enviando o áudio…';
+        try { await enviarAudio(numero, grav.valor(), d.solicitante); } catch (e) { falhaAudio = true; }
+      }
+      E.recem = { numero, falhas, falhaAudio };
       location.hash = '#/c/' + numero;
     } catch (e) { erro.textContent = e.message; erro.hidden = false; btn.disabled = false; btn.textContent = 'Abrir chamado'; }
   }
@@ -550,6 +639,8 @@ function telaNovo() {
     h('label', { class: 'campo' }, h('span', null, 'Detalhes (opcional)'), taDesc),
     h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Fotos (opcional, até 4)'), galeria,
       h('div', null, h('button', { type: 'button', class: 'btn sec', onclick: () => inFoto.click() }, '📷 Adicionar foto')), inFoto),
+    h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Áudio (opcional, até ' + seg(AUDIO_MAX_SEG).replace(':00', '') + ' minutos)'),
+      h('small', null, 'Explique o problema falando, se for mais fácil do que escrever.'), grav.el),
     erro, h('div', { class: 'acoes' }, btn)));
 }
 
@@ -902,6 +993,7 @@ function textoEvento(e) {
     case 'status': return [quem + ' mudou a situação para ' + (ST[e.para] || e.para) + '.', e.texto];
     case 'comentario': return [quem + (e.de === 'manutencao' ? ' (manutenção)' : '') + ' comentou:', e.texto];
     case 'foto': return [quem + ' anexou uma foto.', null];
+    case 'audio': return [quem + ' enviou um áudio' + (e.texto ? ' de ' + e.texto : '') + '.', null];
     case 'classificacao': return [quem + ' alterou ' + e.texto + '.', null];
     case 'reabertura': return [quem + ' reabriu o chamado.', e.texto];
     default: return [e.texto || '', null];
@@ -918,24 +1010,38 @@ async function telaDetalhe(numero) {
   const app = $('#app'), minha = E.rota, man = ehEquipe();
   const voltar = h('a', { class: 'voltar', href: '#/lista' }, '← Voltar para a lista');
   por(app, voltar, h('p', { class: 'sub' }, 'Carregando…'));
-  let c, eventos, fotos, avisos, urls = {}, marca = null, minuto = -1;
+  let c, eventos, fotos, audios, avisos, urls = {}, marca = null, minuto = -1;
   const corpo = h('div', { style: 'display:grid;gap:14px' });
   const recem = E.recem && E.recem.numero === numero ? E.recem : null; E.recem = null;
+  // Os players de áudio são reaproveitados entre as atualizações da tela, para não parar quem está ouvindo.
+  const players = {};
+  const grav = criarGravador({ aoEnviar: a => acao(() => enviarAudio(numero, a, meuNome() || c.solicitante), 'Áudio enviado.') });
+  E.aoSair = grav.parar;
 
   async function carregar() {
-    const [cc, ev, fo, av] = await Promise.all([
+    const [cc, ev, fo, au, av] = await Promise.all([
       q(E.sb.from('chamados').select('*').eq('numero', numero).maybeSingle()),
       q(E.sb.from('eventos').select('*').eq('numero', numero).order('id')),
       q(E.sb.from('fotos').select('*').eq('numero', numero).order('id')),
+      q(E.sb.from('audios').select('*').eq('numero', numero).order('id')),
       q(E.sb.from('avisos').select('id,evento,criado_em,status,tentativas,enviado_em,ultimo_erro,resposta,proxima_em').eq('numero', numero).order('id'))
     ]);
     if (!cc) throw new Error('Chamado ' + numero + ' não encontrado.');
-    const novos = fo.map(f => f.caminho).filter(p => !urls[p]);
+    const novos = fo.map(f => f.caminho).concat(au.map(a => a.caminho)).filter(p => !urls[p]);
     if (novos.length) {
       const r = await q(E.sb.storage.from('fotos').createSignedUrls(novos, 6 * 3600));
       r.forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
     }
-    c = cc; eventos = ev; fotos = fo; avisos = av; marca = cc.atualizado_em;
+    c = cc; eventos = ev; fotos = fo; audios = au; avisos = av; marca = cc.atualizado_em;
+  }
+  function itemAudio(a, i) {
+    if (!players[a.caminho] && urls[a.caminho]) {
+      players[a.caminho] = h('div', { class: 'audio-item' },
+        h('span', { class: 'sub' }, '🎤 Áudio ' + (i + 1) + ' · ' + seg(a.segundos) + ' · ' + (a.autor || '') + ' · ' + dataHora(a.em)),
+        h('audio', { controls: true, preload: 'none', src: urls[a.caminho] }),
+        h('a', { href: urls[a.caminho], target: '_blank', rel: 'noopener', class: 'sub' }, 'Não tocou? Baixar o áudio'));
+    }
+    return players[a.caminho] || h('p', { class: 'sub' }, 'Áudio ' + (i + 1) + ' indisponível.');
   }
   try { await carregar(); }
   catch (e) { if (minha === E.rota) por(app, voltar, h('div', { class: 'cartao' }, h('p', { class: 'erro-txt' }, e.message))); return; }
@@ -995,9 +1101,11 @@ async function telaDetalhe(numero) {
     const inFoto = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: ev => novaFoto(ev.target.files) });
     const bt = (r, fn, cls) => h('button', { type: 'button', class: 'btn ' + (cls || ''), onclick: fn }, r);
     const podeFoto = fotos.length < 6 && (aberto(c) || man);
+    const podeAudio = audios.length < AUDIO_MAX_POR_CHAMADO && (aberto(c) || man);
     por(corpo,
       recem && h('div', { class: 'aviso ok' }, h('b', null, 'Chamado ' + num(c.numero) + ' aberto.'),
         recem.falhas ? h('span', null, recem.falhas + (recem.falhas === 1 ? ' foto não foi enviada' : ' fotos não foram enviadas') + '. Use "Adicionar foto" abaixo para tentar de novo.') : null,
+        recem.falhaAudio ? h('span', null, 'O áudio não foi enviado. Use "Gravar áudio" abaixo para gravar de novo.') : null,
         h('div', null, h('a', { class: 'btn sec', href: '#/novo' }, 'Abrir outro chamado'))),
       h('div', { class: 'cartao' },
         h('div', { class: 'item-topo' }, h('span', { class: 'num' }, num(c.numero)), h('span', { class: 'chip ' + u.cor }, 'Urgência ' + u.nome.toLowerCase()),
@@ -1012,7 +1120,9 @@ async function telaDetalhe(numero) {
         fotos.length > 0 && h('div', { class: 'fotos' }, fotos.map((f, i) => urls[f.caminho]
           ? h('a', { href: urls[f.caminho], target: '_blank', rel: 'noopener' }, h('img', { src: urls[f.caminho], alt: 'Foto ' + (i + 1) + ' do chamado', loading: 'lazy' }))
           : h('div', { class: 'mini' }))),
+        audios.length > 0 && h('div', { class: 'audios' }, audios.map(itemAudio)),
         caixaAviso(),
+        (podeAudio || grav.ocupado()) && grav.el,
         h('div', { class: 'acoes' }, podeFoto && bt('📷 Adicionar foto', () => inFoto.click(), 'sec'),
           !man && c.status === 'concluido' && bt('O problema continua: reabrir', reabrir, 'sec'),
           aberto(c) && !man && telWa() && h('a', { class: 'btn sec', href: linkZap(), target: '_blank', rel: 'noopener' }, 'Falar com ' + nomeResp() + ' no WhatsApp')),
