@@ -142,7 +142,7 @@ dialog::backdrop{background:rgba(8,14,20,.55)}
     <nav id="nav" aria-label="Seções" hidden>
       <a href="#/novo" data-nav="novo">Abrir chamado</a>
       <a href="#/lista" data-nav="lista" id="nav-lista">Chamados</a>
-      <a href="#/config" data-nav="config" data-so-manutencao hidden>Configurações</a>
+      <a href="#/config" data-nav="config" data-so-admin hidden>Configurações</a>
       <button type="button" id="sair">Sair</button>
     </nav>
   </div>
@@ -165,7 +165,16 @@ const ABERTOS = ['aberto', 'em_atendimento', 'aguardando'];
 const ST = { aberto: 'Aberto', em_atendimento: 'Em atendimento', aguardando: 'Aguardando peça/terceiro', concluido: 'Concluído', cancelado: 'Cancelado' };
 const EV = { novo: 'Novo chamado', reaberto: 'Reabertura', reenvio: 'Reenvio', comentario: 'Comentário da loja', urgencia: 'Mudança de urgência', vencido: 'Prazo vencido', sem_atendimento: 'Sem atendimento', teste: 'Teste' };
 const NS = { pendente: 'Na fila', enviando: 'Enviando', enviado: 'Enviado', falhou: 'Não entregue', sem_provedor: 'Envio não configurado' };
-const PAPEL = { loja: 'Loja', manutencao: 'Manutenção', pendente: 'Aguardando liberação' };
+/* Níveis de acesso. Quem pode o quê é decidido no banco; aqui é só o que cada um enxerga na tela. */
+const PAPEL = { admin: 'Administrador', manutencao: 'Operador de manutenção', volante: 'Gerente volante', gerente: 'Gerente de loja', usuario: 'Usuário', pendente: 'Sem acesso' };
+const PAPEL_AJUDA = {
+  admin: 'Faz tudo: atende os chamados, muda as configurações e libera os usuários.',
+  manutencao: 'Vê os chamados de todas as lojas, atende, comenta, conclui, cancela e reabre. Não mexe nas configurações nem nos usuários.',
+  volante: 'Vê e abre chamados de todas as lojas, comenta e reabre. Não muda a situação do chamado.',
+  gerente: 'Vê e abre os chamados da sua loja, comenta e reabre.',
+  usuario: 'Abre chamados da sua loja e vê somente os que ele mesmo abriu.',
+  pendente: 'Consegue entrar, mas não vê nem abre nada.'
+};
 
 const E = { sb: null, sessao: null, perfil: null, cad: null, timer: null, rota: 0, chaveNovo: null, recem: null };
 const $ = (s, r = document) => r.querySelector(s);
@@ -216,7 +225,12 @@ async function q(promessa) {
   return r.data;
 }
 const rpc = (nome, args) => q(E.sb.rpc(nome, args || {}));
-const ehMan = () => E.perfil && E.perfil.papel === 'manutencao';
+const meuPapel = () => (E.perfil && E.perfil.papel) || '';
+const ehAdmin = () => meuPapel() === 'admin';                              // configurações e usuários
+const ehEquipe = () => ehAdmin() || meuPapel() === 'manutencao';           // atende os chamados
+const veTudo = () => ehEquipe() || meuPapel() === 'volante';               // chamados de todas as lojas
+const lojaFixa = () => meuPapel() === 'gerente' || meuPapel() === 'usuario'; // abre só na própria loja
+const minhaLoja = () => (E.cad && E.perfil && E.cad.lojas.find(x => x.codigo === E.perfil.loja)) || null;
 
 async function carregarCadastros() {
   const [lojas, categorias, urgencias, config] = await Promise.all([
@@ -274,7 +288,15 @@ function telWa() {
   return '';
 }
 const nomeResp = () => E.cad.config.responsavel_nome || 'a manutenção';
-const meuNome = () => (E.perfil && E.perfil.papel === 'manutencao' && E.perfil.nome) || LS.get('nome');
+/* Nome sugerido nos formulários: o do cadastro para a equipe; para os demais, o último nome digitado
+   neste aparelho (um login de loja pode ser usado por várias pessoas). */
+function meuNome() {
+  const p = E.perfil;
+  if (!p) return '';
+  if (ehEquipe() && p.nome) return p.nome;
+  const cadastro = p.nome && p.nome !== p.usuario && !/^loja\d+$/.test(p.usuario) ? p.nome : '';
+  return LS.get('nome') || cadastro;
+}
 
 /* ---------- diálogo genérico ---------- */
 function perguntar({ titulo, texto, campos = [], botao = 'Confirmar', classe = '' }) {
@@ -358,20 +380,21 @@ function rota() {
   window.scrollTo(0, 0);
   if (sec === 'lista') telaLista();
   else if (sec === 'c' && /^\d+$/.test(p[1] || '')) telaDetalhe(Number(p[1]));
-  else if (sec === 'config' && ehMan()) telaConfig();
-  else if (sec === 'usuarios' && ehMan()) telaUsuarios();
+  else if (sec === 'config' && ehAdmin()) telaConfig();
+  else if (sec === 'usuarios' && ehAdmin()) telaUsuarios();
   else telaNovo();
 }
 
 function montarTopo() {
   const logado = !!(E.sessao && E.perfil);
   $('#nav').hidden = !logado;
-  document.querySelectorAll('[data-so-manutencao]').forEach(e => { e.hidden = !ehMan(); });
-  $('#nav-lista').textContent = ehMan() ? 'Painel' : 'Chamados';
+  // Quem ainda não tem nível de acesso só vê o botão Sair.
+  document.querySelectorAll('#nav a').forEach(e => { e.hidden = meuPapel() === 'pendente' || (e.hasAttribute('data-so-admin') && !ehAdmin()); });
+  $('#nav-lista').textContent = ehEquipe() ? 'Painel' : meuPapel() === 'usuario' ? 'Meus chamados' : 'Chamados';
   let quem = '';
   if (logado) {
-    if (E.perfil.papel === 'loja') { const l = E.cad && E.cad.lojas.find(x => x.codigo === E.perfil.loja); quem = '· ' + (l ? l.codigo + ' - ' + l.nome : 'Loja'); }
-    else quem = '· ' + (E.perfil.nome || E.perfil.usuario);
+    const l = lojaFixa() && minhaLoja();
+    quem = '· ' + (PAPEL[meuPapel()] || E.perfil.usuario) + (l ? ' · ' + l.codigo + ' - ' + l.nome : '');
   }
   $('#quem').textContent = quem;
 }
@@ -397,7 +420,7 @@ function telaEntrar() {
     } catch (e) { erro.textContent = e.message; erro.hidden = false; btn.disabled = false; btn.textContent = 'Entrar'; sen.select(); }
   } },
     h('h1', null, 'Chamados de Manutenção'),
-    h('p', { class: 'sub' }, 'Entre com o usuário da sua loja. Ele fica salvo neste aparelho.'),
+    h('p', { class: 'sub' }, 'Entre com o seu usuário e a sua senha. O usuário fica salvo neste aparelho.'),
     h('label', { class: 'campo' }, h('span', null, 'Usuário'), usu),
     h('label', { class: 'campo' }, h('span', null, 'Senha'), sen),
     erro, h('div', { class: 'acoes' }, btn)));
@@ -407,7 +430,7 @@ function telaEntrar() {
 function telaPendente() {
   montarTopo();
   por($('#app'), h('div', { class: 'cartao estreito' }, h('h1', null, 'Acesso aguardando liberação'),
-    h('p', null, 'O usuário "' + E.perfil.usuario + '" ainda não foi ligado a uma loja nem à manutenção. Peça para a manutenção liberar em Configurações > Usuários.'),
+    h('p', null, 'O usuário "' + E.perfil.usuario + '" ainda não tem um nível de acesso. Peça ao administrador para liberar em Configurações > Usuários.'),
     h('div', { class: 'acoes' }, h('button', { class: 'btn sec', type: 'button', onclick: async () => { await carregarPerfil(); rota(); } }, 'Tentar de novo'))));
 }
 
@@ -429,7 +452,7 @@ async function aoEntrar() {
 /* ---------- abrir chamado ---------- */
 function telaNovo() {
   const fotos = [];
-  const soLoja = E.perfil.papel === 'loja';
+  const soLoja = lojaFixa();
   const selLoja = h('select', null, h('option', { value: '' }, 'Escolha a loja…'), lojasAtivas().map(l => h('option', { value: l.codigo }, l.codigo + ' - ' + l.nome)));
   if (soLoja) { selLoja.value = String(E.perfil.loja); selLoja.disabled = true; }
   const inNome = h('input', { type: 'text', maxlength: 60, autocomplete: 'name', placeholder: 'Quem está abrindo o chamado' }); inNome.value = meuNome();
@@ -477,7 +500,7 @@ function telaNovo() {
       d.chave = E.chaveNovo;
       const numero = await rpc('abrir_chamado', { p: d });
       E.chaveNovo = null;
-      if (!ehMan()) LS.set('nome', d.solicitante);
+      if (!ehEquipe()) LS.set('nome', d.solicitante);
       LS.set('contato', d.contato);
       let falhas = 0;
       for (let i = 0; i < fotos.length; i++) {
@@ -523,7 +546,8 @@ async function ultimaMudanca() {
 }
 
 function telaLista() {
-  const man = ehMan(), minha = E.rota;
+  // man: equipe da manutenção (vê avisos que falharam); todas: enxerga todas as lojas (contadores e filtro de loja).
+  const man = ehEquipe(), todas = veTudo(), minha = E.rota;
   let dados = [], falhas = new Set(), marca = null, minuto = -1;
   const sLoja = h('select', { 'aria-label': 'Loja' }, h('option', { value: '' }, 'Todas as lojas'), E.cad.lojas.map(l => h('option', { value: l.codigo }, l.codigo + ' - ' + l.nome)));
   const sSit = h('select', { 'aria-label': 'Situação' }, h('option', { value: 'abertos' }, 'Em aberto'), h('option', { value: 'fechados' }, 'Encerrados'), h('option', { value: 'todos' }, 'Todos'));
@@ -537,7 +561,7 @@ function telaLista() {
   function pintar() {
     sessionStorage.setItem('f_loja', sLoja.value); sessionStorage.setItem('f_sit', sSit.value);
     const qy = busca.value.trim().toLowerCase().replace(/^#0*/, ''), t = Date.now();
-    if (man) {
+    if (todas) {
       const ab = dados.filter(aberto);
       const tile = (n, r, cls) => h('div', { class: 'tile ' + (cls && n ? cls : '') }, h('b', null, n), h('span', null, r));
       const prim = E.cad.urgencias[0];
@@ -545,7 +569,7 @@ function telaLista() {
         tile(ab.filter(c => c.status === 'aguardando').length, 'Aguardando peça/terceiro'), tile(ab.filter(c => Date.parse(c.prazo_em) < t).length, 'Com prazo vencido', 'atraso'),
         prim && tile(ab.filter(c => c.urgencia === prim.id).length, prim.nome + 's em aberto', 'critico'));
     }
-    const v = dados.filter(c => (!man || !sLoja.value || String(c.loja) === sLoja.value) &&
+    const v = dados.filter(c => (!todas || !sLoja.value || String(c.loja) === sLoja.value) &&
       (sSit.value === 'todos' || (sSit.value === 'abertos') === aberto(c)) && (!sUrg.value || c.urgencia === sUrg.value) && (!sCat.value || c.categoria === sCat.value) &&
       (!qy || String(c.numero) === qy || (c.titulo + ' ' + c.local_problema + ' ' + c.solicitante + ' ' + c.loja_nome + ' ' + c.categoria).toLowerCase().includes(qy)));
     v.sort((a, b) => {
@@ -586,12 +610,17 @@ function telaLista() {
   repetir(() => buscar(false), 30000);
   E.aoVoltar = () => buscar(false);
 
-  const cab = man
-    ? h('div', { class: 'acoes' }, h('h1', { style: 'margin-right:auto' }, 'Painel da manutenção'), h('button', { class: 'btn sec', type: 'button', onclick: exportar }, 'Exportar (Excel)'))
-    : h('h1', null, 'Chamados da loja');
+  const lj = minhaLoja();
+  const titulo = man ? 'Painel da manutenção' : todas ? 'Chamados de todas as lojas'
+    : meuPapel() === 'usuario' ? 'Meus chamados' : 'Chamados da loja' + (lj ? ' ' + lj.codigo + ' - ' + lj.nome : '');
+  // A planilha traz o que a pessoa enxerga; para o usuário comum (só os próprios chamados) ela não aparece.
+  const cab = meuPapel() !== 'usuario'
+    ? h('div', { class: 'acoes' }, h('h1', { style: 'margin-right:auto' }, titulo), h('button', { class: 'btn sec', type: 'button', onclick: exportar }, 'Exportar (Excel)'))
+    : h('h1', null, titulo);
   por($('#app'), cab,
-    man && !telWa() && h('div', { class: 'aviso alerta' }, 'O WhatsApp do responsável ainda não está configurado. ', h('a', { href: '#/config' }, 'Configurar agora')),
-    man && tiles, h('div', { class: 'filtros' }, man && sLoja, sSit, sUrg, sCat, busca), lista, rodape);
+    man && !telWa() && h('div', { class: 'aviso alerta' }, 'O WhatsApp do responsável ainda não está configurado. ',
+      ehAdmin() ? h('a', { href: '#/config' }, 'Configurar agora') : 'Peça ao administrador para configurar.'),
+    todas && tiles, h('div', { class: 'filtros' }, todas && sLoja, sSit, sUrg, sCat, busca), lista, rodape);
 }
 
 function csv(s) {
@@ -644,7 +673,7 @@ function textoWhats(c) {
 }
 
 async function telaDetalhe(numero) {
-  const app = $('#app'), minha = E.rota, man = ehMan();
+  const app = $('#app'), minha = E.rota, man = ehEquipe();
   const voltar = h('a', { class: 'voltar', href: '#/lista' }, '← Voltar para a lista');
   por(app, voltar, h('p', { class: 'sub' }, 'Carregando…'));
   let c, eventos, fotos, avisos, urls = {}, marca = null, minuto = -1;
@@ -873,7 +902,7 @@ async function telaConfig() {
         h('label', { class: 'campo' }, h('span', null, 'Categorias (uma por linha)'), taCats))),
     h('div', { class: 'cartao' }, h('h2', null, 'Endereço do site'),
       h('label', { class: 'campo' }, h('span', null, 'Endereço que vai no link dos avisos do WhatsApp'), site,
-        h('small', null, 'O endereço onde este site está publicado, por exemplo https://chamados-osana.netlify.app'))),
+        h('small', null, 'O endereço onde este site está publicado. É ele que abre quando alguém toca no link do aviso.'))),
     erro,
     h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'btn grande', onclick: () => salvar(false) }, 'Salvar configurações')));
 }
@@ -885,25 +914,36 @@ async function telaUsuarios() {
   try { perfis = await q(E.sb.from('perfis').select('*').order('usuario')); }
   catch (e) { if (minha === E.rota) por(app, h('div', { class: 'cartao' }, h('p', { class: 'erro-txt' }, e.message))); return; }
   if (minha !== E.rota) return;
+  const comLoja = k => k === 'gerente' || k === 'usuario';
   const linhas = perfis.map(p => {
-    const sp = h('select', null, Object.keys(PAPEL).map(k => h('option', { value: k }, PAPEL[k]))); sp.value = p.papel;
-    const sl = h('select', null, h('option', { value: '' }, '—'), E.cad.lojas.map(l => h('option', { value: l.codigo }, l.codigo + ' - ' + l.nome))); sl.value = p.loja == null ? '' : String(p.loja);
-    const nm = h('input', { type: 'text', maxlength: 60 }); nm.value = p.nome;
-    const ajustar = () => { sl.disabled = sp.value !== 'loja'; }; sp.addEventListener('change', ajustar); ajustar();
+    const sp = h('select', { 'aria-label': 'Acesso de ' + p.usuario }, Object.keys(PAPEL).map(k => h('option', { value: k }, PAPEL[k]))); sp.value = p.papel;
+    const sl = h('select', { 'aria-label': 'Loja de ' + p.usuario }, h('option', { value: '' }, '—'), E.cad.lojas.map(l => h('option', { value: l.codigo }, l.codigo + ' - ' + l.nome))); sl.value = p.loja == null ? '' : String(p.loja);
+    const nm = h('input', { type: 'text', maxlength: 60, 'aria-label': 'Nome de ' + p.usuario }); nm.value = p.nome;
+    // Só gerente de loja e usuário ficam presos a uma loja.
+    const ajustar = () => { sl.disabled = !comLoja(sp.value); if (sl.disabled) sl.value = ''; }; sp.addEventListener('change', ajustar); ajustar();
     const salvar = h('button', { type: 'button', class: 'btn sec', onclick: async () => {
-      try { await rpc('definir_papel', { p_user: p.user_id, p_papel: sp.value, p_loja: sl.value ? Number(sl.value) : null, p_nome: nm.value.trim() }); toast('Usuário atualizado.'); }
-      catch (e) { toast(e.message, true); }
+      if (comLoja(sp.value) && !sl.value) { toast('Escolha a loja deste usuário.', true); sl.focus(); return; }
+      try {
+        await rpc('definir_papel', { p_user: p.user_id, p_papel: sp.value, p_loja: sl.value ? Number(sl.value) : null, p_nome: nm.value.trim() });
+        toast('Usuário atualizado.');
+        // Se mudei o meu próprio acesso, as telas passam a valer com o nível novo.
+        if (p.user_id === E.perfil.user_id) { await carregarPerfil(); montarTopo(); rota(); }
+      } catch (e) { toast(e.message, true); }
     } }, 'Salvar');
-    return h('tr', null, h('td', null, h('code', null, p.usuario)), h('td', null, nm), h('td', null, sp), h('td', null, sl), h('td', null, salvar));
+    return h('tr', null, h('td', null, h('code', null, p.usuario), p.user_id === E.perfil.user_id && h('small', null, ' (você)')), h('td', null, nm), h('td', null, sp), h('td', null, sl), h('td', null, salvar));
   });
   por(app, h('a', { class: 'voltar', href: '#/config' }, '← Voltar para as configurações'), h('h1', null, 'Usuários'),
+    h('div', { class: 'cartao' }, h('h2', null, 'Níveis de acesso'),
+      h('div', { class: 'rolagem' }, h('table', null, h('tbody', null,
+        Object.keys(PAPEL).map(k => h('tr', null, h('td', null, h('b', null, PAPEL[k])), h('td', { class: 'largo' }, PAPEL_AJUDA[k]))))))),
     h('div', { class: 'cartao' }, h('h2', null, 'Como criar um usuário'),
       h('ol', { class: 'passos' },
         h('li', null, 'No painel do Supabase: Authentication > Users > Add user > Create new user.'),
-        h('li', null, 'E-mail: o nome do usuário + ', h('code', null, '@' + DOMINIO_LOGIN), '. Exemplo: ', h('code', null, 'loja2@' + DOMINIO_LOGIN), '.'),
+        h('li', null, 'E-mail: o nome do usuário + ', h('code', null, '@' + DOMINIO_LOGIN), '. Exemplo: ', h('code', null, 'joao@' + DOMINIO_LOGIN), '. Na tela de entrada a pessoa digita só ', h('code', null, 'joao'), '.'),
         h('li', null, 'Defina a senha e marque "Auto Confirm User".'),
-        h('li', null, 'Usuários "loja1", "loja2"… já ficam ligados à loja de mesmo número. Os outros aparecem aqui como "Aguardando liberação".'),
-        h('li', null, 'Para trocar uma senha: no mesmo painel, abra o usuário e use "Reset password" ou crie outro.'))),
+        h('li', null, 'O usuário novo aparece na lista abaixo como "Sem acesso". Escolha o nível (e a loja, para gerente de loja e usuário) e clique em Salvar.'),
+        h('li', null, 'Atalho: usuários chamados "loja1", "loja2"… já entram como Usuário da loja de mesmo número.'),
+        h('li', null, 'Para trocar uma senha: no mesmo painel, abra o usuário e use "Reset password".'))),
     h('div', { class: 'cartao rolagem' }, h('table', null, h('thead', null, h('tr', null, ['Usuário', 'Nome', 'Acesso', 'Loja', ''].map(x => h('th', null, x)))), h('tbody', null, linhas))));
 }
 
