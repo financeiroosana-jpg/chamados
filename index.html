@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12344d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Manutenção">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icone-192.png">
+<title>Chamados de Manutenção</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --bg:#f3f5f7; --card:#fff; --txt:#17212b; --sub:#566573; --linha:#dbe1e7; --campo:#fff;
+  --topo:#12344d; --pri:#0f62a8; --pri-h:#0c4f89; --pri-txt:#fff;
+  --ok:#1b7a3d; --ok-bg:#e4f4e9; --erro:#b3261e; --erro-bg:#fde8e6; --alerta:#8a5a00; --alerta-bg:#fff3d6; --info-bg:#e6f0fa;
+  --vermelho:#b3261e; --vermelho-bg:#fde8e6; --laranja:#b24a00; --laranja-bg:#ffe9d6;
+  --amarelo:#7a5b00; --amarelo-bg:#fff3c4; --verde:#1b6e38; --verde-bg:#e2f3e7; --cinza:#4b5865; --cinza-bg:#e9edf1;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f1418; --card:#182028; --txt:#e7ecf1; --sub:#9fadba; --linha:#2b3742; --campo:#111920;
+    --topo:#0c2233; --pri:#4da3ee; --pri-h:#75b8f3; --pri-txt:#06223d;
+    --ok:#6fd392; --ok-bg:#143122; --erro:#ff9b93; --erro-bg:#3b1916; --alerta:#f3c969; --alerta-bg:#3a2d0c; --info-bg:#142a40;
+    --vermelho:#ff9b93; --vermelho-bg:#40191a; --laranja:#ffb07a; --laranja-bg:#402310;
+    --amarelo:#f0d06b; --amarelo-bg:#3a300d; --verde:#7fd69b; --verde-bg:#15301f; --cinza:#b5c0cb; --cinza-bg:#27323c;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--txt)}
+h1,h2,h3{margin:0;line-height:1.25}
+h1{font-size:22px} h2{font-size:18px}
+p{margin:0}
+a{color:var(--pri)}
+.topo{position:sticky;top:0;z-index:5;background:var(--topo);color:#fff}
+.topo-in{max-width:980px;margin:0 auto;padding:8px 16px;display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
+.marca{font-weight:700;font-size:17px;margin-right:auto;display:flex;align-items:center;gap:9px;color:#fff;text-decoration:none}
+.marca small{font-weight:500;opacity:.75;font-size:13px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a,nav button{color:#fff;opacity:.82;text-decoration:none;padding:9px 12px;border-radius:8px;font:inherit;font-weight:600;font-size:14px;white-space:nowrap;background:none;border:0;cursor:pointer}
+nav a:hover,nav button:hover{opacity:1;background:rgba(255,255,255,.1)}
+nav a.ativo{background:rgba(255,255,255,.2);opacity:1}
+main{max-width:980px;margin:0 auto;padding:16px 16px 60px;display:grid;gap:14px}
+.cartao{background:var(--card);border:1px solid var(--linha);border-radius:12px;padding:16px;display:grid;gap:12px}
+.estreito{max-width:440px;width:100%;justify-self:center}
+.sub{color:var(--sub);font-size:14px}
+.form{display:grid;gap:14px}
+.campo{display:grid;gap:5px}
+.campo>span,.rotulo{font-weight:600;font-size:14px}
+.campo small{color:var(--sub);font-size:13px}
+.duas{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+input,select,textarea{font:inherit;color:var(--txt);background:var(--campo);border:1px solid var(--linha);border-radius:9px;padding:11px 12px;width:100%;min-height:46px}
+textarea{resize:vertical;min-height:96px}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid color-mix(in srgb,var(--pri) 45%,transparent);outline-offset:1px}
+.btn{font:inherit;font-weight:650;border:1px solid transparent;border-radius:9px;padding:11px 16px;min-height:46px;cursor:pointer;background:var(--pri);color:var(--pri-txt);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn:hover{background:var(--pri-h)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.sec{background:transparent;color:var(--txt);border-color:var(--linha)}
+.btn.sec:hover{background:var(--cinza-bg)}
+.btn.ok{background:var(--ok);color:var(--card)}
+.btn.perigo{background:var(--erro);color:var(--card)}
+.btn.perigo-sec{background:transparent;color:var(--erro);border-color:var(--erro)}
+.btn.zap{background:#128c4b;color:#fff}
+.btn.grande{font-size:17px;padding:14px 20px}
+.acoes{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.urgs{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.urg{position:relative;display:grid;gap:2px;border:2px solid var(--linha);border-radius:11px;padding:11px 12px 11px 40px;cursor:pointer;background:var(--campo)}
+.urg input{position:absolute;left:12px;top:13px;width:18px;height:18px;min-height:0;padding:0;accent-color:currentColor}
+.urg b{font-size:16px}
+.urg span{font-size:13px;color:var(--sub)}
+.urg em{font-style:normal;font-size:13px;font-weight:650}
+.urg:has(input:checked){border-color:currentColor;background:var(--card);box-shadow:0 0 0 2px color-mix(in srgb,currentColor 25%,transparent)}
+.urg.vermelho{color:var(--vermelho)} .urg.laranja{color:var(--laranja)} .urg.amarelo{color:var(--amarelo)} .urg.verde{color:var(--verde)}
+.chip{display:inline-flex;align-items:center;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700;background:var(--cinza-bg);color:var(--cinza);white-space:nowrap}
+.chip.vermelho{background:var(--vermelho-bg);color:var(--vermelho)} .chip.laranja{background:var(--laranja-bg);color:var(--laranja)}
+.chip.amarelo{background:var(--amarelo-bg);color:var(--amarelo)} .chip.verde{background:var(--verde-bg);color:var(--verde)}
+.chip.st-aberto{background:var(--info-bg);color:var(--pri)} .chip.st-em_atendimento{background:var(--amarelo-bg);color:var(--amarelo)}
+.chip.st-aguardando{background:var(--laranja-bg);color:var(--laranja)} .chip.st-concluido{background:var(--verde-bg);color:var(--verde)}
+.prazo{font-size:13px;font-weight:650;color:var(--sub);white-space:nowrap}
+.prazo.perto{color:var(--laranja)} .prazo.atraso{color:var(--erro)} .prazo.ok{color:var(--ok)}
+.filtros{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.lista{display:grid;gap:10px}
+.item{display:grid;gap:4px;background:var(--card);border:1px solid var(--linha);border-left:6px solid var(--cinza);border-radius:11px;padding:12px 14px;text-decoration:none;color:var(--txt)}
+.item:hover{border-color:var(--pri)}
+.item.vermelho{border-left-color:var(--vermelho)} .item.laranja{border-left-color:var(--laranja)} .item.amarelo{border-left-color:var(--amarelo)} .item.verde{border-left-color:var(--verde)}
+.item.fechado{opacity:.78}
+.item-topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.num{font-weight:800;font-variant-numeric:tabular-nums}
+.item-titulo{font-weight:650;font-size:16px;overflow-wrap:anywhere}
+.item-sub{font-size:13.5px;color:var(--sub);overflow-wrap:anywhere}
+.empurra{margin-left:auto}
+.tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.tile{background:var(--card);border:1px solid var(--linha);border-radius:11px;padding:11px 13px;display:grid;gap:2px}
+.tile b{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+.tile span{font-size:13px;color:var(--sub)}
+.tile.atraso b{color:var(--erro)} .tile.critico b{color:var(--vermelho)}
+.aviso{border-radius:10px;padding:11px 13px;font-size:14.5px;background:var(--info-bg);display:grid;gap:9px}
+.aviso.ok{background:var(--ok-bg);color:var(--ok)} .aviso.erro{background:var(--erro-bg);color:var(--erro)} .aviso.alerta{background:var(--alerta-bg);color:var(--alerta)}
+.erro-txt{color:var(--erro);font-weight:600;font-size:14.5px}
+.grade{display:grid;gap:10px 18px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.grade div{display:grid;gap:1px;overflow-wrap:anywhere}
+.grade span{font-size:12.5px;color:var(--sub);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.texto{white-space:pre-wrap;overflow-wrap:anywhere}
+.fotos{display:flex;gap:10px;flex-wrap:wrap}
+.fotos a,.fotos .mini{width:104px;height:104px;border-radius:10px;overflow:hidden;border:1px solid var(--linha);display:block;position:relative;background:var(--cinza-bg)}
+.fotos img{width:100%;height:100%;object-fit:cover;display:block}
+.mini button{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:16px;line-height:1;cursor:pointer}
+.linha-tempo{list-style:none;margin:0;padding:0;display:grid}
+.linha-tempo li{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:0 0 14px;position:relative}
+.linha-tempo li::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--pri);margin:6px 0 0 6px}
+.linha-tempo li::after{content:"";position:absolute;left:10.5px;top:18px;bottom:0;width:1.5px;background:var(--linha)}
+.linha-tempo li:last-child::after{display:none}
+.linha-tempo li.t-aviso::before,.linha-tempo li.t-prazo::before{background:var(--sub)}
+.linha-tempo .quando{font-size:12.5px;color:var(--sub)}
+.linha-tempo .fala{background:var(--bg);border-radius:8px;padding:8px 10px;margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--linha);vertical-align:top;overflow-wrap:anywhere}
+th{color:var(--sub);font-weight:650}
+td input,td select{min-width:84px}
+td.largo input{min-width:260px}
+.rolagem{overflow-x:auto}
+.voltar{font-weight:650;text-decoration:none;justify-self:start}
+.passos{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px}
+code{background:var(--cinza-bg);border-radius:5px;padding:1px 5px;font-size:13px}
+dialog{border:1px solid var(--linha);border-radius:14px;padding:18px;width:min(520px,calc(100vw - 24px));background:var(--card);color:var(--txt)}
+dialog::backdrop{background:rgba(8,14,20,.55)}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#17212b;color:#fff;padding:11px 16px;border-radius:10px;font-weight:600;font-size:14.5px;max-width:calc(100vw - 24px);z-index:20;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+#toast.erro{background:#8f1d16}
+[hidden]{display:none!important}
+@media (max-width:560px){ .marca small{display:none} nav a,nav button{padding:9px 8px} main{padding:12px 12px 60px} }
+</style>
+</head>
+<body>
+<header class="topo">
+  <div class="topo-in">
+    <a class="marca" href="#/novo"><span aria-hidden="true">🔧</span><span>Manutenção <small id="quem"></small></span></a>
+    <nav id="nav" aria-label="Seções" hidden>
+      <a href="#/novo" data-nav="novo">Abrir chamado</a>
+      <a href="#/lista" data-nav="lista" id="nav-lista">Chamados</a>
+      <a href="#/config" data-nav="config" data-so-manutencao hidden>Configurações</a>
+      <button type="button" id="sair">Sair</button>
+    </nav>
+  </div>
+</header>
+<main id="app"><p class="sub">Carregando…</p></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+/* ===== Preencher com os dados do projeto no Supabase (Project Settings > API) ===== */
+const SUPABASE_URL = 'https://mxildsipbloucoglybqo.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_D6rzNDGizdnQYnS32B5jrw_NSI6lXRL';
+/* Domínio usado só para montar o login: "loja2" vira "loja2@" + DOMINIO_LOGIN. Nenhum e-mail é enviado.
+   Precisa ser igual ao campo dominio_login da tabela config no banco. */
+const DOMINIO_LOGIN = 'osana.local';
+/* ================================================================================== */
+
+const ABERTOS = ['aberto', 'em_atendimento', 'aguardando'];
+const ST = { aberto: 'Aberto', em_atendimento: 'Em atendimento', aguardando: 'Aguardando peça/terceiro', concluido: 'Concluído', cancelado: 'Cancelado' };
+const EV = { novo: 'Novo chamado', reaberto: 'Reabertura', reenvio: 'Reenvio', comentario: 'Comentário da loja', urgencia: 'Mudança de urgência', vencido: 'Prazo vencido', sem_atendimento: 'Sem atendimento', teste: 'Teste' };
+const NS = { pendente: 'Na fila', enviando: 'Enviando', enviado: 'Enviado', falhou: 'Não entregue', sem_provedor: 'Envio não configurado' };
+const PAPEL = { loja: 'Loja', manutencao: 'Manutenção', pendente: 'Aguardando liberação' };
+
+const E = { sb: null, sessao: null, perfil: null, cad: null, timer: null, rota: 0, chaveNovo: null, recem: null };
+const $ = (s, r = document) => r.querySelector(s);
+const LS = {
+  get(k, d = '') { try { const v = localStorage.getItem('cm_' + k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('cm_' + k, String(v)); } catch (e) {} }
+};
+
+function h(tag, attrs, ...filhos) {
+  const e = document.createElement(tag);
+  if (attrs) for (const k in attrs) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else e.setAttribute(k, v);
+  }
+  for (const f of filhos.flat(Infinity)) {
+    if (f == null || f === false) continue;
+    e.append(f.nodeType ? f : document.createTextNode(String(f)));
+  }
+  return e;
+}
+function por(el, ...filhos) {
+  const nos = filhos.flat(Infinity).filter(f => f != null && f !== false).map(f => f.nodeType ? f : document.createTextNode(String(f)));
+  el['replaceChildren'](...nos);
+}
+function toast(msg, erro) {
+  const t = $('#toast');
+  t.textContent = msg; t.className = erro ? 'erro' : ''; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, erro ? 6000 : 3500);
+}
+
+/* ---------- acesso ao Supabase ---------- */
+function msgErro(error) {
+  const m = (error && (error.message || error.error_description)) || '';
+  if (/Failed to fetch|NetworkError|Load failed|fetch/i.test(m)) return 'Sem conexão com a internet. Confira a rede e tente de novo.';
+  if (/JWT|token|not authenticated/i.test(m)) return 'Sua sessão expirou. Entre de novo.';
+  if (/Invalid login credentials/i.test(m)) return 'Usuário ou senha incorretos.';
+  if (/row-level security|permission denied/i.test(m)) return 'Você não tem permissão para fazer isso.';
+  return m || 'Algo deu errado. Tente de novo.';
+}
+async function q(promessa) {
+  let r;
+  try { r = await promessa; } catch (e) { throw new Error(msgErro(e)); }
+  if (r.error) throw new Error(msgErro(r.error));
+  return r.data;
+}
+const rpc = (nome, args) => q(E.sb.rpc(nome, args || {}));
+const ehMan = () => E.perfil && E.perfil.papel === 'manutencao';
+
+async function carregarCadastros() {
+  const [lojas, categorias, urgencias, config] = await Promise.all([
+    q(E.sb.from('lojas').select('*').order('codigo')),
+    q(E.sb.from('categorias').select('*').order('ordem')),
+    q(E.sb.from('urgencias').select('*').order('ordem')),
+    q(E.sb.from('config').select('*').eq('id', 1).single())
+  ]);
+  E.cad = { lojas, categorias, urgencias, config };
+}
+const lojasAtivas = () => E.cad.lojas.filter(l => l.ativa);
+const catsAtivas = () => E.cad.categorias.filter(c => c.ativa).map(c => c.nome);
+
+/* ---------- formatos ---------- */
+const num = n => '#' + String(n).padStart(4, '0');
+const aberto = c => ABERTOS.includes(c.status);
+function dataHora(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+function dur(ms) {
+  const m = Math.max(1, Math.round(Math.abs(ms) / 60000));
+  if (m < 60) return m + ' min';
+  const hh = Math.floor(m / 60), mm = m % 60;
+  if (hh < 24) return hh + ' h' + (mm ? ' ' + mm + ' min' : '');
+  const dd = Math.floor(hh / 24), rh = hh % 24;
+  return dd + (dd === 1 ? ' dia' : ' dias') + (rh && dd < 7 ? ' ' + rh + ' h' : '');
+}
+function prazoHoras(hs) {
+  hs = Number(hs);
+  if (hs < 1) return Math.round(hs * 60) + ' min';
+  if (hs < 48) return String(hs).replace('.', ',') + ' h';
+  return String(Math.round(hs / 24 * 10) / 10).replace('.', ',') + ' dias';
+}
+function urg(id) { return E.cad.urgencias.find(u => u.id === id) || { id, nome: id, cor: 'cinza', prazo_horas: 0, ordem: 99 }; }
+function prazoInfo(c) {
+  if (c.status === 'cancelado') return null;
+  if (c.status === 'concluido') {
+    const ok = Date.parse(c.concluido_em) <= Date.parse(c.prazo_em);
+    return { texto: ok ? 'Concluído no prazo' : 'Concluído fora do prazo', classe: ok ? 'ok' : 'atraso' };
+  }
+  const falta = Date.parse(c.prazo_em) - Date.now();
+  if (falta >= 0) return { texto: 'Vence em ' + dur(falta), classe: falta < 3600000 ? 'perto' : '' };
+  return { texto: 'Vencido há ' + dur(-falta), classe: 'atraso' };
+}
+function idAleatorio() {
+  const a = new Uint8Array(16); crypto.getRandomValues(a);
+  return Array.from(a, x => x.toString(16).padStart(2, '0')).join('');
+}
+function telWa() {
+  const d = String(E.cad.config.responsavel_telefone || '').replace(/\D/g, '').replace(/^0+/, '');
+  if (d.length === 10 || d.length === 11) return '55' + d;
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) return d;
+  return '';
+}
+const nomeResp = () => E.cad.config.responsavel_nome || 'a manutenção';
+const meuNome = () => (E.perfil && E.perfil.papel === 'manutencao' && E.perfil.nome) || LS.get('nome');
+
+/* ---------- diálogo genérico ---------- */
+function perguntar({ titulo, texto, campos = [], botao = 'Confirmar', classe = '' }) {
+  return new Promise(res => {
+    const dlg = $('#dlg');
+    const erro = h('p', { class: 'erro-txt', hidden: true });
+    const ins = {};
+    const form = h('form', { class: 'form' },
+      h('h2', null, titulo),
+      texto && h('p', { class: 'sub' }, texto),
+      campos.map(c => {
+        let i;
+        if (c.tipo === 'select') i = h('select', null, c.opcoes.map(o => h('option', { value: o.valor }, o.rotulo)));
+        else if (c.tipo === 'textarea') i = h('textarea', { rows: 4, maxlength: c.max || 1500 });
+        else i = h('input', { type: c.tipo || 'text', maxlength: c.max || 100, autocomplete: 'off' });
+        if (c.valor != null) i.value = c.valor;
+        ins[c.id] = i;
+        return h('label', { class: 'campo' }, h('span', null, c.rotulo), i, c.ajuda && h('small', null, c.ajuda));
+      }),
+      erro,
+      h('div', { class: 'acoes' },
+        h('button', { type: 'submit', class: 'btn ' + classe }, botao),
+        h('button', { type: 'button', class: 'btn sec', onclick: () => { dlg.close(); res(null); } }, 'Voltar')));
+    form.addEventListener('submit', ev => {
+      ev.preventDefault();
+      const v = {};
+      for (const c of campos) {
+        v[c.id] = ins[c.id].value.trim();
+        if (c.obrigatorio && v[c.id].length < (c.min || 1)) { erro.textContent = 'Preencha: ' + c.rotulo + '.'; erro.hidden = false; ins[c.id].focus(); return; }
+      }
+      dlg.close(); res(v);
+    });
+    dlg.oncancel = () => res(null);
+    por(dlg, form);
+    dlg.showModal();
+    const primeiro = campos.find(c => !c.valor);
+    if (primeiro) ins[primeiro.id].focus();
+  });
+}
+
+/* ---------- fotos ---------- */
+function reduzirFoto(arquivo) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(arquivo);
+    const img = new Image();
+    img.onload = () => {
+      const esc = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * esc)), a = Math.max(1, Math.round(img.naturalHeight * esc));
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = a;
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, a); cx.drawImage(img, 0, 0, w, a);
+      URL.revokeObjectURL(url);
+      cv.toBlob(b => b ? res(b) : rej(new Error('Não foi possível preparar a foto.')), 'image/jpeg', 0.82);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Não foi possível ler esta foto. Tente outra.')); };
+    img.src = url;
+  });
+}
+async function enviarFoto(numero, blob, autor) {
+  const caminho = numero + '/' + idAleatorio() + '.jpg';
+  await q(E.sb.storage.from('fotos').upload(caminho, blob, { contentType: 'image/jpeg', upsert: false }));
+  await rpc('registrar_foto', { p_numero: numero, p_caminho: caminho, p_autor: autor });
+}
+
+/* ---------- rotas ---------- */
+function pararTimer() { clearInterval(E.timer); E.timer = null; }
+function repetir(fn, ms) {
+  pararTimer();
+  E.timer = setInterval(() => { if (!document.hidden) fn(); }, ms);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && E.aoVoltar) E.aoVoltar(); });
+
+function rota() {
+  pararTimer(); E.aoVoltar = null; E.rota++;
+  if ($('#dlg').open) $('#dlg').close();
+  if (!E.sessao || !E.perfil) { telaEntrar(); return; }
+  if (E.perfil.papel === 'pendente') { telaPendente(); return; }
+  const p = location.hash.replace(/^#\/?/, '').split('/');
+  const sec = p[0] || 'novo';
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('ativo',
+    a.dataset.nav === sec || (a.dataset.nav === 'lista' && sec === 'c') || (a.dataset.nav === 'config' && sec === 'usuarios')));
+  window.scrollTo(0, 0);
+  if (sec === 'lista') telaLista();
+  else if (sec === 'c' && /^\d+$/.test(p[1] || '')) telaDetalhe(Number(p[1]));
+  else if (sec === 'config' && ehMan()) telaConfig();
+  else if (sec === 'usuarios' && ehMan()) telaUsuarios();
+  else telaNovo();
+}
+
+function montarTopo() {
+  const logado = !!(E.sessao && E.perfil);
+  $('#nav').hidden = !logado;
+  document.querySelectorAll('[data-so-manutencao]').forEach(e => { e.hidden = !ehMan(); });
+  $('#nav-lista').textContent = ehMan() ? 'Painel' : 'Chamados';
+  let quem = '';
+  if (logado) {
+    if (E.perfil.papel === 'loja') { const l = E.cad && E.cad.lojas.find(x => x.codigo === E.perfil.loja); quem = '· ' + (l ? l.codigo + ' - ' + l.nome : 'Loja'); }
+    else quem = '· ' + (E.perfil.nome || E.perfil.usuario);
+  }
+  $('#quem').textContent = quem;
+}
+
+/* ---------- entrar ---------- */
+function telaEntrar() {
+  montarTopo();
+  const usu = h('input', { type: 'text', maxlength: 80, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: 'Ex.: loja2' });
+  usu.value = LS.get('usuario');
+  const sen = h('input', { type: 'password', maxlength: 100, autocomplete: 'current-password' });
+  const erro = h('p', { class: 'erro-txt', role: 'alert', hidden: true });
+  const btn = h('button', { type: 'submit', class: 'btn grande' }, 'Entrar');
+  por($('#app'), h('form', { class: 'cartao form estreito', onsubmit: async ev => {
+    ev.preventDefault(); erro.hidden = true;
+    const u = usu.value.trim().toLowerCase();
+    if (!u || !sen.value) { erro.textContent = 'Informe o usuário e a senha.'; erro.hidden = false; return; }
+    btn.disabled = true; btn.textContent = 'Entrando…';
+    try {
+      const email = u.includes('@') ? u : u + '@' + DOMINIO_LOGIN;
+      await q(E.sb.auth.signInWithPassword({ email, password: sen.value }));
+      LS.set('usuario', u);
+      await aoEntrar();
+    } catch (e) { erro.textContent = e.message; erro.hidden = false; btn.disabled = false; btn.textContent = 'Entrar'; sen.select(); }
+  } },
+    h('h1', null, 'Chamados de Manutenção'),
+    h('p', { class: 'sub' }, 'Entre com o usuário da sua loja. Ele fica salvo neste aparelho.'),
+    h('label', { class: 'campo' }, h('span', null, 'Usuário'), usu),
+    h('label', { class: 'campo' }, h('span', null, 'Senha'), sen),
+    erro, h('div', { class: 'acoes' }, btn)));
+  (usu.value ? sen : usu).focus();
+}
+
+function telaPendente() {
+  montarTopo();
+  por($('#app'), h('div', { class: 'cartao estreito' }, h('h1', null, 'Acesso aguardando liberação'),
+    h('p', null, 'O usuário "' + E.perfil.usuario + '" ainda não foi ligado a uma loja nem à manutenção. Peça para a manutenção liberar em Configurações > Usuários.'),
+    h('div', { class: 'acoes' }, h('button', { class: 'btn sec', type: 'button', onclick: async () => { await carregarPerfil(); rota(); } }, 'Tentar de novo'))));
+}
+
+async function carregarPerfil() {
+  const uid = E.sessao.user.id;
+  E.perfil = await q(E.sb.from('perfis').select('*').eq('user_id', uid).maybeSingle());
+  if (!E.perfil) E.perfil = { papel: 'pendente', usuario: (E.sessao.user.email || '').split('@')[0] };
+}
+async function aoEntrar() {
+  const { data } = await E.sb.auth.getSession();
+  E.sessao = data.session;
+  if (!E.sessao) { E.perfil = null; rota(); return; }
+  await carregarPerfil();
+  await carregarCadastros();
+  montarTopo();
+  rota();
+}
+
+/* ---------- abrir chamado ---------- */
+function telaNovo() {
+  const fotos = [];
+  const soLoja = E.perfil.papel === 'loja';
+  const selLoja = h('select', null, h('option', { value: '' }, 'Escolha a loja…'), lojasAtivas().map(l => h('option', { value: l.codigo }, l.codigo + ' - ' + l.nome)));
+  if (soLoja) { selLoja.value = String(E.perfil.loja); selLoja.disabled = true; }
+  const inNome = h('input', { type: 'text', maxlength: 60, autocomplete: 'name', placeholder: 'Quem está abrindo o chamado' }); inNome.value = meuNome();
+  const inContato = h('input', { type: 'tel', maxlength: 30, autocomplete: 'tel', placeholder: '(51) 99999-9999' }); inContato.value = LS.get('contato');
+  const selCat = h('select', null, h('option', { value: '' }, 'Escolha a categoria…'), catsAtivas().map(c => h('option', { value: c }, c)));
+  const inTitulo = h('input', { type: 'text', maxlength: 100, placeholder: 'Ex.: Câmara fria do açougue não está gelando' });
+  const inLocal = h('input', { type: 'text', maxlength: 100, placeholder: 'Ex.: Açougue, câmara 2' });
+  const taDesc = h('textarea', { maxlength: 2000, rows: 4, placeholder: 'Desde quando acontece, o que já foi tentado, alguma informação que ajude.' });
+  const urgs = h('div', { class: 'urgs', role: 'radiogroup', 'aria-label': 'Urgência' }, E.cad.urgencias.map(u =>
+    h('label', { class: 'urg ' + u.cor }, h('input', { type: 'radio', name: 'urgencia', value: u.id }),
+      h('b', null, u.nome), h('em', null, 'Atender em até ' + prazoHoras(u.prazo_horas)), h('span', null, u.descricao))));
+  const galeria = h('div', { class: 'fotos' });
+  const inFoto = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  const erro = h('p', { class: 'erro-txt', role: 'alert', hidden: true });
+  const btn = h('button', { type: 'submit', class: 'btn grande' }, 'Abrir chamado');
+
+  function pintarFotos() {
+    por(galeria, fotos.map((f, i) => h('div', { class: 'mini' }, h('img', { src: f.url, alt: 'Foto ' + (i + 1) }),
+      h('button', { type: 'button', 'aria-label': 'Remover foto ' + (i + 1), onclick: () => { URL.revokeObjectURL(f.url); fotos.splice(i, 1); pintarFotos(); } }, '×'))));
+  }
+  inFoto.addEventListener('change', async () => {
+    for (const arq of Array.from(inFoto.files)) {
+      if (fotos.length >= 4) { toast('No máximo 4 fotos ao abrir o chamado.', true); break; }
+      try { const b = await reduzirFoto(arq); fotos.push({ blob: b, url: URL.createObjectURL(b) }); } catch (e) { toast(e.message, true); }
+    }
+    inFoto.value = ''; pintarFotos();
+  });
+
+  async function enviar(ev) {
+    ev.preventDefault();
+    const marcado = urgs.querySelector('input:checked');
+    const d = { loja: Number(selLoja.value), solicitante: inNome.value.trim(), contato: inContato.value.trim(), categoria: selCat.value,
+      urgencia: marcado ? marcado.value : '', titulo: inTitulo.value.trim(), local: inLocal.value.trim(), descricao: taDesc.value.trim() };
+    let falta = null, foco = null;
+    if (!selLoja.value) { falta = 'Escolha a loja.'; foco = selLoja; }
+    else if (d.solicitante.length < 2) { falta = 'Informe o seu nome.'; foco = inNome; }
+    else if (!d.categoria) { falta = 'Escolha a categoria.'; foco = selCat; }
+    else if (!d.urgencia) { falta = 'Escolha a urgência.'; foco = urgs.querySelector('input'); }
+    else if (d.titulo.length < 3) { falta = 'Descreva o problema em poucas palavras.'; foco = inTitulo; }
+    else if (d.local.length < 2) { falta = 'Informe o local ou o equipamento.'; foco = inLocal; }
+    if (falta) { erro.textContent = falta; erro.hidden = false; foco.focus(); return; }
+    erro.hidden = true; btn.disabled = true; btn.textContent = 'Enviando…';
+    try {
+      if (!E.chaveNovo) E.chaveNovo = idAleatorio();
+      d.chave = E.chaveNovo;
+      const numero = await rpc('abrir_chamado', { p: d });
+      E.chaveNovo = null;
+      if (!ehMan()) LS.set('nome', d.solicitante);
+      LS.set('contato', d.contato);
+      let falhas = 0;
+      for (let i = 0; i < fotos.length; i++) {
+        btn.textContent = 'Enviando foto ' + (i + 1) + ' de ' + fotos.length + '…';
+        try { await enviarFoto(numero, fotos[i].blob, d.solicitante); } catch (e) { falhas++; }
+      }
+      E.recem = { numero, falhas };
+      location.hash = '#/c/' + numero;
+    } catch (e) { erro.textContent = e.message; erro.hidden = false; btn.disabled = false; btn.textContent = 'Abrir chamado'; }
+  }
+
+  por($('#app'), h('form', { class: 'cartao form', novalidate: true, onsubmit: enviar },
+    h('div', null, h('h1', null, 'Abrir chamado de manutenção'),
+      h('p', { class: 'sub' }, nomeResp() + ' recebe o aviso no WhatsApp assim que o chamado é aberto.')),
+    h('div', { class: 'duas' }, h('label', { class: 'campo' }, h('span', null, 'Loja'), selLoja), h('label', { class: 'campo' }, h('span', null, 'Seu nome'), inNome)),
+    h('div', { class: 'duas' }, h('label', { class: 'campo' }, h('span', null, 'Telefone para contato (opcional)'), inContato), h('label', { class: 'campo' }, h('span', null, 'Categoria'), selCat)),
+    h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Urgência'), urgs),
+    h('label', { class: 'campo' }, h('span', null, 'Qual é o problema?'), inTitulo),
+    h('label', { class: 'campo' }, h('span', null, 'Local ou equipamento'), inLocal),
+    h('label', { class: 'campo' }, h('span', null, 'Detalhes (opcional)'), taDesc),
+    h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Fotos (opcional, até 4)'), galeria,
+      h('div', null, h('button', { type: 'button', class: 'btn sec', onclick: () => inFoto.click() }, '📷 Adicionar foto')), inFoto),
+    erro, h('div', { class: 'acoes' }, btn)));
+}
+
+/* ---------- lista / painel ---------- */
+const COLS = 'numero,criado_em,atualizado_em,loja,loja_nome,solicitante,categoria,urgencia,titulo,local_problema,status,prazo_em,iniciado_em,concluido_em,reaberturas';
+
+function cartaoChamado(c, falhou) {
+  const u = urg(c.urgencia), pz = prazoInfo(c);
+  return h('a', { class: 'item ' + u.cor + (aberto(c) ? '' : ' fechado'), href: '#/c/' + c.numero },
+    h('div', { class: 'item-topo' }, h('span', { class: 'num' }, num(c.numero)), h('span', { class: 'chip ' + u.cor }, u.nome),
+      h('span', { class: 'chip st-' + c.status }, ST[c.status] || c.status), c.reaberturas > 0 && h('span', { class: 'chip' }, 'Reaberto'),
+      falhou && h('span', { class: 'chip vermelho' }, 'Aviso não entregue'), pz && h('span', { class: 'prazo empurra ' + pz.classe }, pz.texto)),
+    h('div', { class: 'item-titulo' }, c.titulo),
+    h('div', { class: 'item-sub' }, c.loja_nome + ' · ' + c.categoria + ' · ' + c.local_problema),
+    h('div', { class: 'item-sub' }, 'Aberto em ' + dataHora(c.criado_em) + ' por ' + c.solicitante));
+}
+
+async function ultimaMudanca() {
+  const r = await q(E.sb.from('chamados').select('atualizado_em').order('atualizado_em', { ascending: false }).limit(1));
+  return r.length ? r[0].atualizado_em : '';
+}
+
+function telaLista() {
+  const man = ehMan(), minha = E.rota;
+  let dados = [], falhas = new Set(), marca = null, minuto = -1;
+  const sLoja = h('select', { 'aria-label': 'Loja' }, h('option', { value: '' }, 'Todas as lojas'), E.cad.lojas.map(l => h('option', { value: l.codigo }, l.codigo + ' - ' + l.nome)));
+  const sSit = h('select', { 'aria-label': 'Situação' }, h('option', { value: 'abertos' }, 'Em aberto'), h('option', { value: 'fechados' }, 'Encerrados'), h('option', { value: 'todos' }, 'Todos'));
+  const sUrg = h('select', { 'aria-label': 'Urgência' }, h('option', { value: '' }, 'Todas as urgências'), E.cad.urgencias.map(u => h('option', { value: u.id }, u.nome)));
+  const sCat = h('select', { 'aria-label': 'Categoria' }, h('option', { value: '' }, 'Todas as categorias'), E.cad.categorias.map(c => h('option', { value: c.nome }, c.nome)));
+  const busca = h('input', { type: 'search', placeholder: 'Buscar nº, problema, local…', 'aria-label': 'Buscar' });
+  sLoja.value = sessionStorage.getItem('f_loja') || ''; if (sLoja.selectedIndex < 0) sLoja.value = '';
+  sSit.value = sessionStorage.getItem('f_sit') || 'abertos';
+  const tiles = h('div', { class: 'tiles' }), lista = h('div', { class: 'lista' }), rodape = h('p', { class: 'sub' });
+
+  function pintar() {
+    sessionStorage.setItem('f_loja', sLoja.value); sessionStorage.setItem('f_sit', sSit.value);
+    const qy = busca.value.trim().toLowerCase().replace(/^#0*/, ''), t = Date.now();
+    if (man) {
+      const ab = dados.filter(aberto);
+      const tile = (n, r, cls) => h('div', { class: 'tile ' + (cls && n ? cls : '') }, h('b', null, n), h('span', null, r));
+      const prim = E.cad.urgencias[0];
+      por(tiles, tile(ab.filter(c => c.status === 'aberto').length, 'Aguardando início'), tile(ab.filter(c => c.status === 'em_atendimento').length, 'Em atendimento'),
+        tile(ab.filter(c => c.status === 'aguardando').length, 'Aguardando peça/terceiro'), tile(ab.filter(c => Date.parse(c.prazo_em) < t).length, 'Com prazo vencido', 'atraso'),
+        prim && tile(ab.filter(c => c.urgencia === prim.id).length, prim.nome + 's em aberto', 'critico'));
+    }
+    const v = dados.filter(c => (!man || !sLoja.value || String(c.loja) === sLoja.value) &&
+      (sSit.value === 'todos' || (sSit.value === 'abertos') === aberto(c)) && (!sUrg.value || c.urgencia === sUrg.value) && (!sCat.value || c.categoria === sCat.value) &&
+      (!qy || String(c.numero) === qy || (c.titulo + ' ' + c.local_problema + ' ' + c.solicitante + ' ' + c.loja_nome + ' ' + c.categoria).toLowerCase().includes(qy)));
+    v.sort((a, b) => {
+      const aa = aberto(a), bb = aberto(b);
+      if (aa !== bb) return aa ? -1 : 1;
+      if (!aa) return Date.parse(b.atualizado_em) - Date.parse(a.atualizado_em);
+      return urg(a.urgencia).ordem - urg(b.urgencia).ordem || Date.parse(a.prazo_em) - Date.parse(b.prazo_em);
+    });
+    por(lista, v.length ? v.map(c => cartaoChamado(c, aberto(c) && falhas.has(c.numero))) :
+      h('div', { class: 'cartao' }, h('p', { class: 'sub' }, dados.length ? 'Nenhum chamado com esses filtros.' : 'Nenhum chamado até agora.')));
+    rodape.textContent = v.length + (v.length === 1 ? ' chamado' : ' chamados') + ' · encerrados: os 300 mais recentes';
+  }
+  async function buscar(forcar) {
+    if (minha !== E.rota) return;
+    try {
+      const m = await ultimaMudanca();
+      if (minha !== E.rota) return;
+      const min = Math.floor(Date.now() / 60000);
+      if (!forcar && m === marca) { if (min !== minuto) { minuto = min; pintar(); } return; }
+      const [ab, fe] = await Promise.all([
+        q(E.sb.from('chamados').select(COLS).in('status', ABERTOS).order('numero')),
+        q(E.sb.from('chamados').select(COLS).in('status', ['concluido', 'cancelado']).order('atualizado_em', { ascending: false }).limit(300))
+      ]);
+      if (minha !== E.rota) return;
+      dados = ab.concat(fe); marca = m; minuto = min;
+      falhas = new Set();
+      if (man && ab.length) {
+        const av = await q(E.sb.from('avisos').select('numero,evento,status,id').in('numero', ab.map(c => c.numero)).in('evento', ['novo', 'reaberto', 'reenvio']).order('id'));
+        const ult = {}; av.forEach(a => { ult[a.numero] = a.status; });
+        Object.keys(ult).forEach(n => { if (ult[n] === 'falhou') falhas.add(Number(n)); });
+      }
+      pintar();
+    } catch (e) { if (marca == null) por(lista, h('div', { class: 'cartao' }, h('p', { class: 'erro-txt' }, e.message))); }
+  }
+  [sLoja, sSit, sUrg, sCat].forEach(s => s.addEventListener('change', pintar));
+  busca.addEventListener('input', pintar);
+  buscar(true);
+  repetir(() => buscar(false), 30000);
+  E.aoVoltar = () => buscar(false);
+
+  const cab = man
+    ? h('div', { class: 'acoes' }, h('h1', { style: 'margin-right:auto' }, 'Painel da manutenção'), h('button', { class: 'btn sec', type: 'button', onclick: exportar }, 'Exportar (Excel)'))
+    : h('h1', null, 'Chamados da loja');
+  por($('#app'), cab,
+    man && !telWa() && h('div', { class: 'aviso alerta' }, 'O WhatsApp do responsável ainda não está configurado. ', h('a', { href: '#/config' }, 'Configurar agora')),
+    man && tiles, h('div', { class: 'filtros' }, man && sLoja, sSit, sUrg, sCat, busca), lista, rodape);
+}
+
+function csv(s) {
+  s = s == null ? '' : String(s).replace(/\r/g, '').replace(/\n/g, ' ');
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function dataCsv(iso) { return iso ? dataHora(iso).replace(/(\d\d)\/(\d\d)\/(\d\d) /, '$1/$2/20$3 ') : ''; }
+async function exportar() {
+  try {
+    let todos = [], de = 0;
+    while (true) {
+      const lote = await q(E.sb.from('chamados').select('*').order('numero').range(de, de + 999));
+      todos = todos.concat(lote); if (lote.length < 1000) break; de += 1000;
+    }
+    const linhas = ['Número;Aberto em;Loja;Solicitante;Contato;Categoria;Urgência;Problema;Local;Detalhes;Situação;Prazo;Início do atendimento;Encerrado em;Horas até encerrar;No prazo;Reaberturas;Solução'];
+    for (const c of todos) {
+      let horas = '', noPrazo = '';
+      if (c.concluido_em) {
+        horas = ((Date.parse(c.concluido_em) - Date.parse(c.prazo_base_em)) / 3600000).toFixed(1).replace('.', ',');
+        if (c.status === 'concluido') noPrazo = Date.parse(c.concluido_em) <= Date.parse(c.prazo_em) ? 'Sim' : 'Não';
+      }
+      linhas.push([c.numero, dataCsv(c.criado_em), csv(c.loja_nome), csv(c.solicitante), csv(c.contato), csv(c.categoria), csv(urg(c.urgencia).nome), csv(c.titulo),
+        csv(c.local_problema), csv(c.descricao), csv(ST[c.status]), dataCsv(c.prazo_em), dataCsv(c.iniciado_em), dataCsv(c.concluido_em), horas, noPrazo, c.reaberturas, csv(c.solucao)].join(';'));
+    }
+    const blob = new Blob(['\ufeff' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: 'chamados-manutencao.csv' });
+    document.body.append(a); a.click(); a.remove();
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- detalhe ---------- */
+function textoEvento(e) {
+  const quem = e.autor || 'Sistema';
+  switch (e.tipo) {
+    case 'abertura': return [quem + ' abriu o chamado.', null];
+    case 'status': return [quem + ' mudou a situação para ' + (ST[e.para] || e.para) + '.', e.texto];
+    case 'comentario': return [quem + (e.de === 'manutencao' ? ' (manutenção)' : '') + ' comentou:', e.texto];
+    case 'foto': return [quem + ' anexou uma foto.', null];
+    case 'classificacao': return [quem + ' alterou ' + e.texto + '.', null];
+    case 'reabertura': return [quem + ' reabriu o chamado.', e.texto];
+    default: return [e.texto || '', null];
+  }
+}
+function textoWhats(c) {
+  const u = urg(c.urgencia);
+  return '🔧 *CHAMADO ' + num(c.numero) + '* — ' + ST[c.status] + '\n' + '*Urgência ' + u.nome + '*\n🏬 Loja: ' + c.loja_nome + '\n📂 ' + c.categoria +
+    '\n📍 ' + c.local_problema + '\n📝 *' + c.titulo + '*' + (c.descricao ? '\n' + c.descricao.slice(0, 500) : '') + '\n👤 ' + c.solicitante +
+    (c.contato ? ' — ' + c.contato : '') + (E.cad.config.site_url ? '\n🔗 ' + E.cad.config.site_url.replace(/\/$/, '') + '/#/c/' + c.numero : '');
+}
+
+async function telaDetalhe(numero) {
+  const app = $('#app'), minha = E.rota, man = ehMan();
+  const voltar = h('a', { class: 'voltar', href: '#/lista' }, '← Voltar para a lista');
+  por(app, voltar, h('p', { class: 'sub' }, 'Carregando…'));
+  let c, eventos, fotos, avisos, urls = {}, marca = null, minuto = -1;
+  const corpo = h('div', { style: 'display:grid;gap:14px' });
+  const recem = E.recem && E.recem.numero === numero ? E.recem : null; E.recem = null;
+
+  async function carregar() {
+    const [cc, ev, fo, av] = await Promise.all([
+      q(E.sb.from('chamados').select('*').eq('numero', numero).maybeSingle()),
+      q(E.sb.from('eventos').select('*').eq('numero', numero).order('id')),
+      q(E.sb.from('fotos').select('*').eq('numero', numero).order('id')),
+      q(E.sb.from('avisos').select('id,evento,criado_em,status,tentativas,enviado_em,ultimo_erro,resposta,proxima_em').eq('numero', numero).order('id'))
+    ]);
+    if (!cc) throw new Error('Chamado ' + numero + ' não encontrado.');
+    const novos = fo.map(f => f.caminho).filter(p => !urls[p]);
+    if (novos.length) {
+      const r = await q(E.sb.storage.from('fotos').createSignedUrls(novos, 6 * 3600));
+      r.forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
+    }
+    c = cc; eventos = ev; fotos = fo; avisos = av; marca = cc.atualizado_em;
+  }
+  try { await carregar(); }
+  catch (e) { if (minha === E.rota) por(app, voltar, h('div', { class: 'cartao' }, h('p', { class: 'erro-txt' }, e.message))); return; }
+  if (minha !== E.rota) return;
+
+  async function acao(fn, ok) {
+    try { await fn(); await carregar(); if (minha === E.rota) pintar(); if (ok) toast(ok); return true; }
+    catch (e) { toast(e.message, true); return false; }
+  }
+  const linkZap = () => 'https://wa.me/' + telWa() + '?text=' + encodeURIComponent(textoWhats(c));
+
+  function caixaAviso() {
+    if (!aberto(c)) return null;
+    const nome = nomeResp();
+    const pr = avisos.filter(n => ['novo', 'reaberto', 'reenvio'].includes(n.evento));
+    const n = pr[pr.length - 1];
+    let cls = '', txt, manual = false;
+    if (!n || n.status === 'sem_provedor') { cls = 'alerta'; manual = true; txt = 'O aviso automático no WhatsApp ainda não está configurado. Avise ' + nome + ' pelo botão abaixo.'; }
+    else if (n.status === 'enviado') { cls = 'ok'; txt = '✓ ' + nome + ' foi avisado no WhatsApp em ' + dataHora(n.enviado_em) + '.'; }
+    else if ((n.status === 'pendente' || n.status === 'enviando') && n.tentativas <= 1) txt = 'Enviando o aviso para ' + nome + ' no WhatsApp…';
+    else if (n.status === 'pendente' || n.status === 'enviando') { cls = 'alerta'; manual = true; txt = 'O aviso ainda não saiu (' + n.tentativas + ' tentativas). O sistema continua tentando; se for urgente, avise ' + nome + ' pelo botão abaixo.'; }
+    else { cls = 'erro'; manual = true; txt = '✗ O aviso automático não foi entregue. Avise ' + nome + ' pelo botão abaixo.'; }
+    return h('div', { class: 'aviso ' + cls }, h('span', null, txt),
+      manual && telWa() && h('div', null, h('a', { class: 'btn zap', href: linkZap(), target: '_blank', rel: 'noopener' }, 'Avisar ' + nome + ' pelo WhatsApp')));
+  }
+
+  async function mudar(status) {
+    const rot = { em_atendimento: ['Iniciar atendimento', 'Observação (opcional)', false, 'Iniciar', ''], aguardando: ['Aguardando peça ou terceiro', 'O que está sendo aguardado?', true, 'Salvar', ''],
+      concluido: ['Concluir chamado', 'O que foi feito?', true, 'Concluir', 'ok'], cancelado: ['Cancelar chamado', 'Motivo do cancelamento', true, 'Cancelar chamado', 'perigo'] }[status];
+    const v = await perguntar({ titulo: rot[0] + ' ' + num(c.numero), botao: rot[3], classe: rot[4], campos: [{ id: 'texto', rotulo: rot[1], tipo: 'textarea', obrigatorio: rot[2], min: 3 }] });
+    if (v) acao(() => rpc('mudar_status', { p_numero: numero, p_status: status, p_texto: v.texto }), 'Situação atualizada.');
+  }
+  async function classificar() {
+    const v = await perguntar({ titulo: 'Alterar urgência ou categoria', botao: 'Salvar', campos: [
+      { id: 'urgencia', rotulo: 'Urgência', tipo: 'select', valor: c.urgencia, opcoes: E.cad.urgencias.map(u => ({ valor: u.id, rotulo: u.nome + ' — até ' + prazoHoras(u.prazo_horas) })) },
+      { id: 'categoria', rotulo: 'Categoria', tipo: 'select', valor: c.categoria, opcoes: [...new Set([c.categoria, ...catsAtivas()])].map(x => ({ valor: x, rotulo: x })) }] });
+    if (v && (v.urgencia !== c.urgencia || v.categoria !== c.categoria))
+      acao(() => rpc('classificar', { p_numero: numero, p_urgencia: v.urgencia, p_categoria: v.categoria }), 'Chamado atualizado.');
+  }
+  async function reabrir() {
+    const v = await perguntar({ titulo: 'Reabrir chamado ' + num(c.numero), texto: 'Use quando o problema voltou ou não foi resolvido. ' + nomeResp() + ' é avisado de novo.', botao: 'Reabrir', campos: [
+      { id: 'autor', rotulo: 'Seu nome', valor: meuNome(), obrigatorio: true, min: 2, max: 60 },
+      { id: 'texto', rotulo: 'Por que precisa reabrir?', tipo: 'textarea', obrigatorio: true, min: 3, max: 1000 }] });
+    if (v) acao(() => rpc('reabrir', { p_numero: numero, p_autor: v.autor, p_motivo: v.texto }), 'Chamado reaberto.');
+  }
+  async function novaFoto(arquivos) {
+    for (const arq of Array.from(arquivos)) {
+      try { const b = await reduzirFoto(arq); if (!await acao(() => enviarFoto(numero, b, meuNome() || c.solicitante), 'Foto anexada.')) break; }
+      catch (e) { toast(e.message, true); }
+    }
+  }
+
+  function pintar() {
+    minuto = Math.floor(Date.now() / 60000);
+    const u = urg(c.urgencia), pz = prazoInfo(c);
+    const item = (r, v) => v ? h('div', null, h('span', null, r), v) : null;
+    const inFoto = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: ev => novaFoto(ev.target.files) });
+    const bt = (r, fn, cls) => h('button', { type: 'button', class: 'btn ' + (cls || ''), onclick: fn }, r);
+    const podeFoto = fotos.length < 6 && (aberto(c) || man);
+    por(corpo,
+      recem && h('div', { class: 'aviso ok' }, h('b', null, 'Chamado ' + num(c.numero) + ' aberto.'),
+        recem.falhas ? h('span', null, recem.falhas + (recem.falhas === 1 ? ' foto não foi enviada' : ' fotos não foram enviadas') + '. Use "Adicionar foto" abaixo para tentar de novo.') : null,
+        h('div', null, h('a', { class: 'btn sec', href: '#/novo' }, 'Abrir outro chamado'))),
+      h('div', { class: 'cartao' },
+        h('div', { class: 'item-topo' }, h('span', { class: 'num' }, num(c.numero)), h('span', { class: 'chip ' + u.cor }, 'Urgência ' + u.nome.toLowerCase()),
+          h('span', { class: 'chip st-' + c.status }, ST[c.status] || c.status), c.reaberturas > 0 && h('span', { class: 'chip' }, 'Reaberto ' + c.reaberturas + '×'),
+          pz && h('span', { class: 'prazo empurra ' + pz.classe }, pz.texto)),
+        h('h1', { style: 'overflow-wrap:anywhere' }, c.titulo),
+        h('div', { class: 'grade' }, item('Loja', c.loja_nome), item('Categoria', c.categoria), item('Local ou equipamento', c.local_problema),
+          item('Aberto por', c.solicitante + (c.contato ? ' · ' + c.contato : '')), item('Aberto em', dataHora(c.criado_em)), item('Prazo de atendimento', dataHora(c.prazo_em)),
+          item('Início do atendimento', dataHora(c.iniciado_em)), item(c.status === 'cancelado' ? 'Cancelado em' : 'Concluído em', dataHora(c.concluido_em))),
+        c.descricao && h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Detalhes'), h('p', { class: 'texto' }, c.descricao)),
+        c.status === 'concluido' && c.solucao && h('div', { class: 'aviso ok' }, h('b', null, 'O que foi feito'), h('span', { class: 'texto' }, c.solucao)),
+        fotos.length > 0 && h('div', { class: 'fotos' }, fotos.map((f, i) => urls[f.caminho]
+          ? h('a', { href: urls[f.caminho], target: '_blank', rel: 'noopener' }, h('img', { src: urls[f.caminho], alt: 'Foto ' + (i + 1) + ' do chamado', loading: 'lazy' }))
+          : h('div', { class: 'mini' }))),
+        caixaAviso(),
+        h('div', { class: 'acoes' }, podeFoto && bt('📷 Adicionar foto', () => inFoto.click(), 'sec'),
+          !man && c.status === 'concluido' && bt('O problema continua: reabrir', reabrir, 'sec'),
+          aberto(c) && !man && telWa() && h('a', { class: 'btn sec', href: linkZap(), target: '_blank', rel: 'noopener' }, 'Falar com ' + nomeResp() + ' no WhatsApp')),
+        inFoto),
+      man && h('div', { class: 'cartao' }, h('h2', null, 'Ações da manutenção'),
+        h('div', { class: 'acoes' }, aberto(c) ? [
+          c.status !== 'em_atendimento' && bt(c.status === 'aguardando' ? 'Retomar atendimento' : 'Iniciar atendimento', () => mudar('em_atendimento')),
+          bt('Concluir', () => mudar('concluido'), 'ok'),
+          c.status !== 'aguardando' && bt('Aguardando peça/terceiro', () => mudar('aguardando'), 'sec'),
+          bt('Alterar urgência/categoria', classificar, 'sec'),
+          bt('Reenviar aviso', () => acao(() => rpc('reenviar_aviso', { p_numero: numero }), 'Aviso colocado na fila.'), 'sec'),
+          bt('Cancelar chamado', () => mudar('cancelado'), 'perigo-sec')
+        ] : bt('Reabrir chamado', reabrir)),
+        avisos.length > 0 && h('div', { class: 'rolagem' }, h('table', null,
+          h('thead', null, h('tr', null, ['Aviso', 'Criado', 'Situação', 'Tentativas', 'Detalhe'].map(x => h('th', null, x)))),
+          h('tbody', null, avisos.map(n => h('tr', null, h('td', null, EV[n.evento] || n.evento), h('td', null, dataHora(n.criado_em)),
+            h('td', null, (NS[n.status] || n.status) + (n.enviado_em ? ' ' + dataHora(n.enviado_em) : '')), h('td', null, n.tentativas),
+            h('td', null, n.ultimo_erro || n.resposta || ''))))))),
+      h('div', { class: 'cartao' }, h('h2', null, 'Andamento'),
+        h('ol', { class: 'linha-tempo' }, eventos.map(e => { const [t, fala] = textoEvento(e);
+          return h('li', { class: 't-' + e.tipo }, h('div', null, h('div', null, t), fala && h('div', { class: 'fala texto' }, fala), h('div', { class: 'quando' }, dataHora(e.em)))); }))));
+  }
+
+  const inAutor = h('input', { type: 'text', maxlength: 60, autocomplete: 'name' }); inAutor.value = meuNome();
+  const taCom = h('textarea', { rows: 3, maxlength: 1500, placeholder: 'Escreva uma informação nova ou uma pergunta sobre este chamado.' });
+  const btCom = h('button', { type: 'submit', class: 'btn' }, 'Enviar comentário');
+  const formCom = h('form', { class: 'cartao form', onsubmit: async ev => {
+    ev.preventDefault();
+    if (inAutor.value.trim().length < 2) { toast('Informe o seu nome.', true); inAutor.focus(); return; }
+    if (!taCom.value.trim()) { toast('Escreva o comentário.', true); taCom.focus(); return; }
+    btCom.disabled = true;
+    if (await acao(() => rpc('comentar', { p_numero: numero, p_autor: inAutor.value.trim(), p_texto: taCom.value.trim() }), 'Comentário enviado.')) {
+      if (!man) LS.set('nome', inAutor.value.trim());
+      taCom.value = '';
+    }
+    btCom.disabled = false;
+  } }, h('h2', null, 'Comentar'), h('label', { class: 'campo' }, h('span', null, 'Seu nome'), inAutor),
+    h('label', { class: 'campo' }, h('span', null, 'Comentário'), taCom), h('div', { class: 'acoes' }, btCom));
+
+  por(app, voltar, corpo, formCom);
+  pintar();
+  async function verificar() {
+    if (minha !== E.rota || $('#dlg').open) return;
+    try {
+      const r = await q(E.sb.from('chamados').select('atualizado_em').eq('numero', numero).maybeSingle());
+      if (minha !== E.rota) return;
+      if (r && r.atualizado_em !== marca) { await carregar(); if (minha === E.rota) pintar(); }
+      else if (Math.floor(Date.now() / 60000) !== minuto) pintar();
+    } catch (e) {}
+  }
+  repetir(verificar, 12000);
+  E.aoVoltar = verificar;
+}
+
+/* ---------- configurações ---------- */
+async function telaConfig() {
+  const app = $('#app'), minha = E.rota;
+  por(app, h('p', { class: 'sub' }, 'Carregando…'));
+  let g;
+  try { await carregarCadastros(); g = await rpc('ver_config'); }
+  catch (e) { if (minha === E.rota) por(app, h('div', { class: 'cartao' }, h('p', { class: 'erro-txt' }, e.message))); return; }
+  if (minha !== E.rota) return;
+  const inp = (v, attrs) => { const i = h('input', Object.assign({ type: 'text' }, attrs || {})); i.value = v == null ? '' : v; return i; };
+  const rNome = inp(g.responsavel_nome, { maxlength: 40 }), rTel = inp(g.responsavel_telefone, { type: 'tel', maxlength: 30, placeholder: '(51) 99999-9999' });
+  const chave = inp('', { type: 'password', maxlength: 100, autocomplete: 'off', placeholder: g.chave_definida ? 'Chave já gravada — deixe em branco para manter' : 'Chave (apikey) recebida do robô' });
+  const site = inp(g.site_url, { type: 'url', maxlength: 200, placeholder: 'https://…' });
+  const ckVenc = h('input', { type: 'checkbox', style: 'width:20px;min-height:20px;height:20px' }); ckVenc.checked = !!g.lembrar_prazo_vencido;
+  const linhasUrg = E.cad.urgencias.map(u => ({ u, prazo: inp(String(u.prazo_horas).replace('.', ','), { inputmode: 'decimal', maxlength: 8 }),
+    reaviso: inp(u.reaviso_min, { inputmode: 'numeric', maxlength: 5 }), desc: inp(u.descricao, { maxlength: 160 }) }));
+  const taLojas = h('textarea', { rows: Math.max(4, lojasAtivas().length + 1), spellcheck: 'false' }); taLojas.value = lojasAtivas().map(l => l.codigo + ' - ' + l.nome).join('\n');
+  const taCats = h('textarea', { rows: Math.max(4, catsAtivas().length + 1) }); taCats.value = catsAtivas().join('\n');
+  const erro = h('p', { class: 'erro-txt', role: 'alert', hidden: true });
+  const resultado = h('div', { hidden: true });
+
+  function coletar() {
+    const lojas = [];
+    for (const lin of taLojas.value.split('\n')) {
+      if (!lin.trim()) continue;
+      const m = lin.match(/^\s*(\d+)\s*[-–;,:]\s*(.+?)\s*$/);
+      if (!m) throw new Error('Linha de loja inválida: "' + lin.trim() + '". Use o formato: 2 - Guarani');
+      lojas.push({ codigo: m[1], nome: m[2] });
+    }
+    return { responsavel_nome: rNome.value.trim(), responsavel_telefone: rTel.value.trim(), site_url: site.value.trim(), lembrar_prazo_vencido: ckVenc.checked,
+      callmebot_apikey: chave.value.trim(), lojas, categorias: taCats.value.split('\n').map(x => x.trim()).filter(Boolean),
+      urgencias: linhasUrg.map(l => ({ id: l.u.id, prazo_horas: l.prazo.value.trim(), reaviso_min: l.reaviso.value.trim() || '0', descricao: l.desc.value.trim() })) };
+  }
+  async function salvar(testar) {
+    erro.hidden = true; resultado.hidden = true;
+    try {
+      await rpc('salvar_config', { p: coletar() });
+      await carregarCadastros();
+      chave.value = '';
+      if (!testar) { toast('Configuração salva.'); telaConfig(); return; }
+      const id = await rpc('testar_whatsapp');
+      resultado.className = 'aviso'; por(resultado, h('span', null, 'Enviando a mensagem de teste…')); resultado.hidden = false;
+      for (let i = 0; i < 45 && minha === E.rota; i++) {
+        await new Promise(r => setTimeout(r, 3000));
+        const a = await q(E.sb.from('avisos').select('status,ultimo_erro,resposta,tentativas,destino').eq('id', id).single());
+        if (a.status === 'enviado') { resultado.className = 'aviso ok'; por(resultado, h('b', null, 'O CallMeBot aceitou a mensagem de teste para +' + a.destino + '. Confira se ela chegou no WhatsApp.')); return; }
+        if (a.status === 'falhou' || (a.status === 'pendente' && a.tentativas >= 1)) {
+          resultado.className = 'aviso erro';
+          por(resultado, h('b', null, 'O teste não passou: ' + (a.ultimo_erro || 'sem resposta')), a.status === 'pendente' && h('span', null, 'O sistema vai tentar de novo sozinho.'));
+          return;
+        }
+      }
+      resultado.className = 'aviso alerta'; por(resultado, h('span', null, 'Ainda sem resposta do CallMeBot. Veja de novo em alguns minutos.'));
+    } catch (e) { erro.textContent = e.message; erro.hidden = false; erro.scrollIntoView({ block: 'center' }); }
+  }
+
+  por(app,
+    h('h1', null, 'Configurações'),
+    h('div', { class: 'acoes' }, h('a', { class: 'btn sec', href: '#/usuarios' }, 'Usuários e lojas com acesso')),
+    h('div', { class: 'cartao' }, h('h2', null, 'Quem recebe os avisos (CallMeBot)'),
+      h('div', { class: 'duas' }, h('label', { class: 'campo' }, h('span', null, 'Nome do responsável'), rNome), h('label', { class: 'campo' }, h('span', null, 'WhatsApp (com DDD)'), rTel)),
+      h('ol', { class: 'passos' },
+        h('li', null, 'No celular do responsável, salve nos contatos o número do robô do CallMeBot (o robô informa se mudar).'),
+        h('li', null, 'Envie para ele, pelo WhatsApp: ', h('code', null, 'I allow callmebot to send me messages')),
+        h('li', null, 'Digite abaixo a chave (apikey) que o robô responder e salve.')),
+      h('label', { class: 'campo' }, h('span', null, 'Chave do CallMeBot'), chave, h('small', null, 'Gravada no servidor; não aparece mais depois de salva.')),
+      h('label', { style: 'display:flex;gap:10px;align-items:center' }, ckVenc, h('span', null, 'Avisar de novo quando o prazo de um chamado vencer')),
+      resultado,
+      h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'btn sec', onclick: () => salvar(true) }, 'Salvar e enviar mensagem de teste'))),
+    h('div', { class: 'cartao' }, h('h2', null, 'Prazos por urgência'),
+      h('div', { class: 'rolagem' }, h('table', null,
+        h('thead', null, h('tr', null, ['Urgência', 'Prazo (horas)', 'Reaviso se ninguém iniciar (min, 0 = não)', 'Quando usar'].map(x => h('th', null, x)))),
+        h('tbody', null, linhasUrg.map(l => h('tr', null, h('td', null, h('span', { class: 'chip ' + l.u.cor }, l.u.nome)), h('td', null, l.prazo), h('td', null, l.reaviso), h('td', { class: 'largo' }, l.desc))))))),
+    h('div', { class: 'cartao' }, h('h2', null, 'Lojas e categorias'),
+      h('div', { class: 'duas' }, h('label', { class: 'campo' }, h('span', null, 'Lojas (uma por linha: código - nome)'), taLojas),
+        h('label', { class: 'campo' }, h('span', null, 'Categorias (uma por linha)'), taCats))),
+    h('div', { class: 'cartao' }, h('h2', null, 'Endereço do site'),
+      h('label', { class: 'campo' }, h('span', null, 'Endereço que vai no link dos avisos do WhatsApp'), site,
+        h('small', null, 'O endereço onde este site está publicado, por exemplo https://chamados-osana.netlify.app'))),
+    erro,
+    h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'btn grande', onclick: () => salvar(false) }, 'Salvar configurações')));
+}
+
+async function telaUsuarios() {
+  const app = $('#app'), minha = E.rota;
+  por(app, h('p', { class: 'sub' }, 'Carregando…'));
+  let perfis;
+  try { perfis = await q(E.sb.from('perfis').select('*').order('usuario')); }
+  catch (e) { if (minha === E.rota) por(app, h('div', { class: 'cartao' }, h('p', { class: 'erro-txt' }, e.message))); return; }
+  if (minha !== E.rota) return;
+  const linhas = perfis.map(p => {
+    const sp = h('select', null, Object.keys(PAPEL).map(k => h('option', { value: k }, PAPEL[k]))); sp.value = p.papel;
+    const sl = h('select', null, h('option', { value: '' }, '—'), E.cad.lojas.map(l => h('option', { value: l.codigo }, l.codigo + ' - ' + l.nome))); sl.value = p.loja == null ? '' : String(p.loja);
+    const nm = h('input', { type: 'text', maxlength: 60 }); nm.value = p.nome;
+    const ajustar = () => { sl.disabled = sp.value !== 'loja'; }; sp.addEventListener('change', ajustar); ajustar();
+    const salvar = h('button', { type: 'button', class: 'btn sec', onclick: async () => {
+      try { await rpc('definir_papel', { p_user: p.user_id, p_papel: sp.value, p_loja: sl.value ? Number(sl.value) : null, p_nome: nm.value.trim() }); toast('Usuário atualizado.'); }
+      catch (e) { toast(e.message, true); }
+    } }, 'Salvar');
+    return h('tr', null, h('td', null, h('code', null, p.usuario)), h('td', null, nm), h('td', null, sp), h('td', null, sl), h('td', null, salvar));
+  });
+  por(app, h('a', { class: 'voltar', href: '#/config' }, '← Voltar para as configurações'), h('h1', null, 'Usuários'),
+    h('div', { class: 'cartao' }, h('h2', null, 'Como criar um usuário'),
+      h('ol', { class: 'passos' },
+        h('li', null, 'No painel do Supabase: Authentication > Users > Add user > Create new user.'),
+        h('li', null, 'E-mail: o nome do usuário + ', h('code', null, '@' + DOMINIO_LOGIN), '. Exemplo: ', h('code', null, 'loja2@' + DOMINIO_LOGIN), '.'),
+        h('li', null, 'Defina a senha e marque "Auto Confirm User".'),
+        h('li', null, 'Usuários "loja1", "loja2"… já ficam ligados à loja de mesmo número. Os outros aparecem aqui como "Aguardando liberação".'),
+        h('li', null, 'Para trocar uma senha: no mesmo painel, abra o usuário e use "Reset password" ou crie outro.'))),
+    h('div', { class: 'cartao rolagem' }, h('table', null, h('thead', null, h('tr', null, ['Usuário', 'Nome', 'Acesso', 'Loja', ''].map(x => h('th', null, x)))), h('tbody', null, linhas))));
+}
+
+/* ---------- início ---------- */
+window.addEventListener('hashchange', () => { if (E.sb) rota(); });
+$('#sair').addEventListener('click', async () => { try { await E.sb.auth.signOut(); } catch (e) {} E.sessao = null; E.perfil = null; montarTopo(); location.hash = '#/novo'; rota(); });
+(async function iniciar() {
+  if (!window.supabase || SUPABASE_URL.startsWith('COLE')) {
+    por($('#app'), h('div', { class: 'cartao' }, h('p', { class: 'erro-txt' }, window.supabase ? 'O site ainda não foi ligado ao Supabase (falta preencher o endereço e a chave no index.html).' : 'Sem conexão com a internet. Recarregue a página.')));
+    return;
+  }
+  E.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+  E.sb.auth.onAuthStateChange((ev, sessao) => {
+    if (ev === 'SIGNED_OUT') { E.sessao = null; E.perfil = null; montarTopo(); rota(); }
+    else if (sessao) E.sessao = sessao;
+  });
+  for (let i = 0; ; i++) {
+    try { await aoEntrar(); break; }
+    catch (e) {
+      por($('#app'), h('div', { class: 'cartao' }, h('p', { class: 'erro-txt' }, e.message), h('p', { class: 'sub' }, 'Tentando de novo…')));
+      await new Promise(r => setTimeout(r, Math.min(15000, 2000 * (i + 1))));
+    }
+  }
+})();
+</script>
+</body>
+</html>
