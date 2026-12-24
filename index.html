@@ -215,7 +215,7 @@ const DOMINIO_LOGIN = 'superosana.com.br';
 
 const ABERTOS = ['aberto', 'em_atendimento', 'aguardando'];
 const URG_FOTO = 'critica';   // urgência em que foto, explicação e motivo são obrigatórios
-const MOTIVO = { seguranca: 'Questão de segurança', falta_atendimento: 'Falta de atendimento da empresa' };
+const MOTIVO = { seguranca: 'Risco de segurança ou integridade física', venda: 'Afeta diretamente a venda da loja' };
 const ST = { aberto: 'Aberto', em_atendimento: 'Em atendimento', aguardando: 'Aguardando peça/terceiro', concluido: 'Resolvido', cancelado: 'Cancelado' };
 const EV = { novo: 'Novo chamado', reaberto: 'Reabertura', reenvio: 'Reenvio', comentario: 'Comentário da loja', audio: 'Áudio da loja', urgencia: 'Mudança de urgência', vencido: 'Prazo vencido', sem_atendimento: 'Sem atendimento', teste: 'Teste' };
 const NS = { pendente: 'Na fila', enviando: 'Enviando', enviado: 'Enviado', falhou: 'Não entregue', sem_provedor: 'Envio não configurado' };
@@ -643,7 +643,7 @@ function telaNovo() {
     else if (d.solicitante.length < 2) { falta = 'Informe o seu nome.'; foco = inNome; }
     else if (!d.categoria) { falta = 'Escolha a categoria.'; foco = selCat; }
     else if (!d.urgencia) { falta = 'Escolha a urgência.'; foco = urgs.querySelector('input'); }
-    else if (d.urgencia === URG_FOTO && !d.motivo_critico) { falta = 'Chamado crítico: marque se é por questão de segurança ou por falta de atendimento da empresa.'; foco = motivos.querySelector('input'); }
+    else if (d.urgencia === URG_FOTO && !d.motivo_critico) { falta = 'Chamado crítico: marque o motivo (risco de segurança ou integridade física, ou afeta diretamente a venda da loja).'; foco = motivos.querySelector('input'); }
     else if (d.titulo.length < 3) { falta = 'Descreva o problema em poucas palavras.'; foco = inTitulo; }
     else if (d.local.length < 2) { falta = 'Informe o local ou o equipamento.'; foco = inLocal; }
     else if (d.urgencia === URG_FOTO && d.descricao.length < 10) { falta = 'Chamado crítico: explique o problema nos detalhes.'; foco = taDesc; }
