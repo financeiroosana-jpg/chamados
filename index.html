@@ -135,6 +135,10 @@ dialog::backdrop{background:rgba(8,14,20,.55)}
 .audio-item{display:grid;gap:6px}
 .audio-item audio{width:100%;max-width:420px;height:40px}
 .audios{display:grid;gap:12px}
+.motivos{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.motivo{display:flex;align-items:center;gap:10px;padding:12px 14px;border:2px solid var(--borda);border-radius:10px;cursor:pointer;font-weight:600}
+.motivo input{width:20px;height:20px;min-height:20px;margin:0}
+.motivo:has(input:checked){border-color:var(--erro);background:var(--vermelho-bg, rgba(200,40,30,.08))}
 /* impressão dos chamados em aberto */
 #impressao{display:none}
 @media print{
@@ -210,7 +214,8 @@ const DOMINIO_LOGIN = 'superosana.com.br';
 /* ================================================================================== */
 
 const ABERTOS = ['aberto', 'em_atendimento', 'aguardando'];
-const URG_FOTO = 'critica';   // urgência em que foto e explicação são obrigatórias
+const URG_FOTO = 'critica';   // urgência em que foto, explicação e motivo são obrigatórios
+const MOTIVO = { seguranca: 'Questão de segurança', falta_atendimento: 'Falta de atendimento da empresa' };
 const ST = { aberto: 'Aberto', em_atendimento: 'Em atendimento', aguardando: 'Aguardando peça/terceiro', concluido: 'Resolvido', cancelado: 'Cancelado' };
 const EV = { novo: 'Novo chamado', reaberto: 'Reabertura', reenvio: 'Reenvio', comentario: 'Comentário da loja', audio: 'Áudio da loja', urgencia: 'Mudança de urgência', vencido: 'Prazo vencido', sem_atendimento: 'Sem atendimento', teste: 'Teste' };
 const NS = { pendente: 'Na fila', enviando: 'Enviando', enviado: 'Enviado', falhou: 'Não entregue', sem_provedor: 'Envio não configurado' };
@@ -602,8 +607,13 @@ function telaNovo() {
   // Urgência crítica: foto e explicação passam a ser obrigatórias (os rótulos mudam ao escolher).
   const rotDesc = h('span', null), rotFotos = h('span', { class: 'rotulo' });
   const btFoto = h('button', { type: 'button', class: 'btn sec', onclick: () => inFoto.click() }, '📷 Adicionar foto');
+  // Motivo do chamado crítico: aparece só quando a urgência crítica é marcada.
+  const motivos = h('div', { class: 'motivos', role: 'radiogroup', 'aria-label': 'Motivo do chamado crítico' }, Object.keys(MOTIVO).map(k =>
+    h('label', { class: 'motivo' }, h('input', { type: 'radio', name: 'motivo_critico', value: k }), h('span', null, MOTIVO[k]))));
+  const campoMotivo = h('div', { class: 'campo', hidden: true }, h('span', { class: 'rotulo' }, 'O chamado é crítico por quê? (obrigatório)'), motivos);
   function rotulos() {
     const m = urgs.querySelector('input:checked'), crit = !!m && m.value === URG_FOTO;
+    campoMotivo.hidden = !crit;
     rotDesc.textContent = crit ? 'Detalhes (obrigatório no chamado crítico)' : 'Detalhes (opcional)';
     rotFotos.textContent = crit ? 'Fotos (obrigatório pelo menos 1 no chamado crítico, até 4)' : 'Fotos (opcional, até 4)';
   }
@@ -626,11 +636,14 @@ function telaNovo() {
     const marcado = urgs.querySelector('input:checked');
     const d = { loja: Number(selLoja.value), solicitante: inNome.value.trim(), contato: inContato.value.trim(), categoria: selCat.value,
       urgencia: marcado ? marcado.value : '', titulo: inTitulo.value.trim(), local: inLocal.value.trim(), descricao: taDesc.value.trim() };
+    const mot = motivos.querySelector('input:checked');
+    d.motivo_critico = d.urgencia === URG_FOTO && mot ? mot.value : '';
     let falta = null, foco = null;
     if (!selLoja.value) { falta = 'Escolha a loja.'; foco = selLoja; }
     else if (d.solicitante.length < 2) { falta = 'Informe o seu nome.'; foco = inNome; }
     else if (!d.categoria) { falta = 'Escolha a categoria.'; foco = selCat; }
     else if (!d.urgencia) { falta = 'Escolha a urgência.'; foco = urgs.querySelector('input'); }
+    else if (d.urgencia === URG_FOTO && !d.motivo_critico) { falta = 'Chamado crítico: marque se é por questão de segurança ou por falta de atendimento da empresa.'; foco = motivos.querySelector('input'); }
     else if (d.titulo.length < 3) { falta = 'Descreva o problema em poucas palavras.'; foco = inTitulo; }
     else if (d.local.length < 2) { falta = 'Informe o local ou o equipamento.'; foco = inLocal; }
     else if (d.urgencia === URG_FOTO && d.descricao.length < 10) { falta = 'Chamado crítico: explique o problema nos detalhes.'; foco = taDesc; }
@@ -665,6 +678,7 @@ function telaNovo() {
     h('div', { class: 'duas' }, h('label', { class: 'campo' }, h('span', null, 'Loja'), selLoja), h('label', { class: 'campo' }, h('span', null, 'Seu nome'), inNome)),
     h('div', { class: 'duas' }, h('label', { class: 'campo' }, h('span', null, 'Telefone para contato (opcional)'), inContato), h('label', { class: 'campo' }, h('span', null, 'Categoria'), selCat)),
     h('div', { class: 'campo' }, h('span', { class: 'rotulo' }, 'Urgência'), urgs),
+    campoMotivo,
     h('label', { class: 'campo' }, h('span', null, 'Qual é o problema?'), inTitulo),
     h('label', { class: 'campo' }, h('span', null, 'Local ou equipamento'), inLocal),
     h('label', { class: 'campo' }, rotDesc, taDesc),
@@ -675,13 +689,13 @@ function telaNovo() {
 }
 
 /* ---------- lista / painel ---------- */
-const COLS = 'numero,criado_em,atualizado_em,loja,loja_nome,solicitante,categoria,urgencia,titulo,local_problema,status,prazo_em,iniciado_em,concluido_em,reaberturas';
+const COLS = 'numero,criado_em,atualizado_em,loja,loja_nome,solicitante,categoria,urgencia,titulo,local_problema,status,prazo_em,iniciado_em,concluido_em,reaberturas,motivo_critico';
 
 function cartaoChamado(c, falhou) {
   const u = urg(c.urgencia), pz = prazoInfo(c);
   return h('a', { class: 'item ' + u.cor + (aberto(c) ? '' : ' fechado'), href: '#/c/' + c.numero },
     h('div', { class: 'item-topo' }, h('span', { class: 'num' }, num(c.numero)), h('span', { class: 'chip ' + u.cor }, u.nome),
-      h('span', { class: 'chip st-' + c.status }, ST[c.status] || c.status), c.reaberturas > 0 && h('span', { class: 'chip' }, 'Reaberto'),
+      h('span', { class: 'chip st-' + c.status }, ST[c.status] || c.status), c.motivo_critico && h('span', { class: 'chip vermelho' }, MOTIVO[c.motivo_critico]), c.reaberturas > 0 && h('span', { class: 'chip' }, 'Reaberto'),
       falhou && h('span', { class: 'chip vermelho' }, 'Aviso não entregue'), pz && h('span', { class: 'prazo empurra ' + pz.classe }, pz.texto)),
     h('div', { class: 'item-titulo' }, c.titulo),
     h('div', { class: 'item-sub' }, c.loja_nome + ' · ' + c.categoria + ' · ' + c.local_problema),
@@ -794,7 +808,7 @@ async function imprimirAbertos(soLoja) {
         h('tbody', null, g.cs.map(c => {
           const venc = Date.parse(c.prazo_em) < agora;
           return h('tr', null, h('td', null, num(c.numero)), h('td', null, c.loja_nome),
-            h('td', null, h('b', null, c.titulo), h('div', null, '📍 ' + c.local_problema), c.descricao && h('div', { class: 'imp-desc' }, c.descricao.length > 220 ? c.descricao.slice(0, 220) + '…' : c.descricao)),
+            h('td', null, h('b', null, c.titulo), c.motivo_critico && h('div', null, h('b', null, '⚠️ ' + MOTIVO[c.motivo_critico])), h('div', null, '📍 ' + c.local_problema), c.descricao && h('div', { class: 'imp-desc' }, c.descricao.length > 220 ? c.descricao.slice(0, 220) + '…' : c.descricao)),
             h('td', null, c.categoria), h('td', null, dataHora(c.criado_em), h('div', null, c.solicitante)),
             h('td', null, dataHora(c.prazo_em), venc && h('div', null, h('b', null, 'VENCIDO'))), h('td', null, ''));
         }))))));
@@ -1032,14 +1046,14 @@ async function exportar() {
       const lote = await q(E.sb.from('chamados').select('*').order('numero').range(de, de + 999));
       todos = todos.concat(lote); if (lote.length < 1000) break; de += 1000;
     }
-    const linhas = ['Número;Aberto em;Loja;Solicitante;Contato;Categoria;Urgência;Problema;Local;Detalhes;Situação;Prazo;Início do atendimento;Encerrado em;Horas até encerrar;No prazo;Reaberturas;Solução'];
+    const linhas = ['Número;Aberto em;Loja;Solicitante;Contato;Categoria;Urgência;Motivo do crítico;Problema;Local;Detalhes;Situação;Prazo;Início do atendimento;Encerrado em;Horas até encerrar;No prazo;Reaberturas;Solução'];
     for (const c of todos) {
       let horas = '', noPrazo = '';
       if (c.concluido_em) {
         horas = ((Date.parse(c.concluido_em) - Date.parse(c.prazo_base_em)) / 3600000).toFixed(1).replace('.', ',');
         if (c.status === 'concluido') noPrazo = Date.parse(c.concluido_em) <= Date.parse(c.prazo_em) ? 'Sim' : 'Não';
       }
-      linhas.push([c.numero, dataCsv(c.criado_em), csv(c.loja_nome), csv(c.solicitante), csv(c.contato), csv(c.categoria), csv(urg(c.urgencia).nome), csv(c.titulo),
+      linhas.push([c.numero, dataCsv(c.criado_em), csv(c.loja_nome), csv(c.solicitante), csv(c.contato), csv(c.categoria), csv(urg(c.urgencia).nome), csv(MOTIVO[c.motivo_critico] || ''), csv(c.titulo),
         csv(c.local_problema), csv(c.descricao), csv(ST[c.status]), dataCsv(c.prazo_em), dataCsv(c.iniciado_em), dataCsv(c.concluido_em), horas, noPrazo, c.reaberturas, csv(c.solucao)].join(';'));
     }
     const blob = new Blob(['\ufeff' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -1175,6 +1189,7 @@ async function telaDetalhe(numero) {
           h('span', { class: 'chip st-' + c.status }, ST[c.status] || c.status), c.reaberturas > 0 && h('span', { class: 'chip' }, 'Reaberto ' + c.reaberturas + '×'),
           pz && h('span', { class: 'prazo empurra ' + pz.classe }, pz.texto)),
         h('h1', { style: 'overflow-wrap:anywhere' }, c.titulo),
+        c.motivo_critico && h('div', { class: 'aviso erro' }, h('b', null, '⚠️ Crítico por: ' + MOTIVO[c.motivo_critico])),
         h('div', { class: 'grade' }, item('Loja', c.loja_nome), item('Categoria', c.categoria), item('Local ou equipamento', c.local_problema),
           item('Aberto por', c.solicitante + (c.contato ? ' · ' + c.contato : '')), item('Aberto em', dataHora(c.criado_em)), item('Prazo de atendimento', dataHora(c.prazo_em)),
           item('Início do atendimento', dataHora(c.iniciado_em)), item(c.status === 'cancelado' ? 'Cancelado em' : 'Resolvido em', dataHora(c.concluido_em))),
